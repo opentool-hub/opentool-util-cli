@@ -2,7 +2,6 @@
 # Created by `dart pub`
 .dart_tool/
 .idea/
-.opentool_data
 
-opentool_cli.iml
+*.iml
 pubspec.lock
