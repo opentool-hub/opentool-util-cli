@@ -1,0 +1,15 @@
+name: opentool_cli
+description: A command-line interface (CLI) to access OpenTool Daemon Server for managing native OpenTool Servers.
+version: 0.1.0
+repository: https://github.com/LiteVar/opentool/cli
+
+environment:
+  sdk: ">=3.8.0 <4.0.0"
+
+dependencies:
+  args: ^2.5.0
+  dio: ^5.8.0+1
+  opentool_daemon:
+    path: ../opentool-util-daemon
+
+dev_dependencies:

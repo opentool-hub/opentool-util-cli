@@ -1,0 +1,8 @@
+# https://dart.dev/guides/libraries/private-files
+# Created by `dart pub`
+.dart_tool/
+.idea/
+.opentool_data
+
+opentool_cli.iml
+pubspec.lock
