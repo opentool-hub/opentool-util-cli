@@ -1,0 +1,249 @@
+import 'dart:convert';
+import 'dart:io';
+import 'package:args/args.dart';
+import 'package:opentool_daemon/opentool_daemon_client.dart';
+import 'package:opentool_dart/opentool_dart.dart';
+import 'command.dart';
+
+class ToolCommandName {
+  static const String list = 'ls';
+  static const String start = 'start';
+  static const String stop = 'stop';
+  static const String call = 'call';
+  static const String streamCall = 'streamCall';
+  static const String load = 'load';
+  static const String alias = 'alias';
+}
+
+class ToolCommand implements Command {
+  DaemonClient daemonClient;
+
+  ToolCommand(this.daemonClient);
+
+  @override
+  String get name => "${CommandName.tool}";
+
+  @override
+  String get description => '${CommandName.opentool} ${CommandName.tool} <command>';
+
+  @override
+  void configure(ArgParser parser) {
+    parser.addFlag('help', abbr: 'h', negatable: false, help: 'Show help for server commands');
+    parser.addCommand(ToolCommandName.list);
+    parser.addCommand(ToolCommandName.start);
+    parser.addCommand(ToolCommandName.stop);
+    parser.addCommand(ToolCommandName.call);
+    parser.addCommand(ToolCommandName.streamCall);
+    parser.addCommand(ToolCommandName.load);
+    parser.addCommand(ToolCommandName.alias);
+  }
+
+  @override
+  Future<void> run(ArgResults results) async {
+    // Handle main help
+    if (results['help'] == true) {
+      _printUsage();
+      return;
+    }
+    final sub = results.command;
+    if (sub == null) {
+      _printUsage();
+      return;
+    }
+
+    switch (sub.name) {
+      case ToolCommandName.list: await _handleList(sub); break;
+      case ToolCommandName.start: await _handleStart(sub); break;
+      case ToolCommandName.stop: await _handleStop(sub); break;
+      case ToolCommandName.call: await _handleCall(sub); break;
+      case ToolCommandName.streamCall: await _handleStreamCall(sub); break;
+      case ToolCommandName.load: await _handleLoad(sub); break;
+      case ToolCommandName.alias: await _handleAlias(sub); break;
+      default: _printUsage();
+    }
+  }
+
+  void _printUsage() {
+    stdout.writeln('Usage: ${CommandName.opentool} ${CommandName.tool} <command>');
+
+    for (final spec in _toolCommandSpecs) {
+      stdout.writeln('  ${spec.name.padRight(12)}${spec.description}');
+      if (spec.args.isNotEmpty) {
+        for (final arg in spec.args) {
+          final flag = arg.isPositional ? '<${arg.name}>'.padRight(18) : ('--${arg.name}').padRight(18);
+          final req  = ('(${arg.required ? "required" : "optional"})').padRight(12);
+          final desc = arg.description.padRight(28);
+          final example = arg.example != null ? 'e.g. ${arg.example}' : '';
+
+          stdout.writeln('    $flag $req $desc $example');
+        }
+        stdout.writeln('');
+      }
+    }
+
+    stdout.writeln('\nRun "${CommandName.opentool} ${CommandName.tool} <command> --help" for command details.');
+  }
+
+  /// opentool tool ls [--all]
+  Future<void> _handleList(ArgResults results) async {
+    String? all = results['all'] as String?;
+    List<ToolDto> toolDtoList= await daemonClient.listTool(all);
+
+    String title = "id\talias\tstatus\thost\tport";
+    String separator = "===================================";
+    List<String> lineList = [];
+
+    toolDtoList.forEach((toolDto) {
+      String line = "${toolDto.id}\t${toolDto.alias}\t${toolDto.status}\t${toolDto.host}\t${toolDto.port}";
+      lineList.add(line);
+    });
+
+    String multiline = lineList.join('\n');
+
+    stdout.writeln("$title\n$separator\n$multiline");
+  }
+
+  /// opentool tool start <server_id> [--hostType=<hostType>]
+  Future<void> _handleStart(ArgResults results) async {
+    String? serverId = results.rest.isNotEmpty ? results.rest.first : null;
+    if (serverId == null) {
+      stdout.writeln("❌ Missing <serverId>");
+      stdout.writeln("Usage: ${CommandName.opentool} ${CommandName.tool} ${ToolCommandName.call} <serverId> [--hostType=<hostType>]");
+      return;
+    }
+    String? hostType = results['hostType'] as String?;
+    await daemonClient.startServer(serverId, hostType??HostType.ANY,
+    onData: (CommandResultDto result) {
+      stdout.writeln(result.output);
+    },
+    onError: (CommandResultDto result) {
+      stderr.writeln(result.error);
+    });
+  }
+
+  /// opentool tool stop <tool_id>
+  Future<void> _handleStop(ArgResults results) async {
+    String toolId = results['id'] as String;
+    ToolIdDto toolIdDto = await daemonClient.stopTool(toolId);
+    stdout.writeln("Stop successfully: ${toolIdDto.id}");
+  }
+
+  /// opentool tool call <tool_id> --callId <callId> --function <functionName> --arguments <json>
+  Future<void> _handleCall(ArgResults results) async {
+    String? toolId = results.rest.isNotEmpty ? results.rest.first : null;
+    if (toolId == null) {
+      stdout.writeln("❌ Missing <tool_id>");
+      stdout.writeln("Usage: ${CommandName.opentool} ${CommandName.tool} ${ToolCommandName.call} <tool_id> --callId <callId> --function <name> --arguments <json>");
+      return;
+    }
+    String? id = results['callId'] as String?;
+    id ??= uniqueId();
+    String name = results['function'] as String;
+    String? argumentsString = results['arguments'] as String?;
+    argumentsString ??= "{}";
+    Map<String, dynamic> arguments = jsonDecode(argumentsString);
+    FunctionCall functionCall = FunctionCall(id: id, name: name, arguments: arguments);
+    ToolReturn toolReturn = await daemonClient.callTool(toolId, functionCall);
+    stdout.writeln("${toolReturn.toJson()}");
+  }
+
+  /// opentool tool stream-call <tool_id> --callId <callId> --function <functionName> --arguments <json>
+  Future<void> _handleStreamCall(ArgResults results) async {
+    String? toolId = results.rest.isNotEmpty ? results.rest.first : null;
+    if (toolId == null) {
+      stdout.writeln("❌ Missing <tool_id>");
+      stdout.writeln("Usage: ${CommandName.opentool} ${CommandName.tool} ${ToolCommandName.streamCall} <tool_id> --callId <callId> --function <name> --arguments <json>");
+      return;
+    }
+    String id = results['callId'] as String;
+    String name = results['function'] as String;
+    String? argumentsString = results['arguments'] as String?;
+    argumentsString ??= "{}";
+    Map<String, dynamic> arguments = jsonDecode(argumentsString);
+    FunctionCall functionCall = FunctionCall(id: id, name: name, arguments: arguments);
+    await daemonClient.streamCallTool(toolId, functionCall, onEvent: (String event, Map<String, dynamic> data) {
+      stdout.writeln("$event: ${jsonEncode(data)}");
+      if (event == 'done') return;
+    });
+  }
+
+  /// opentool tool load <tool_id>
+  Future<void> _handleLoad(ArgResults results) async {
+    String? toolId = results.rest.isNotEmpty ? results.rest.first : null;
+    if (toolId == null) {
+      stdout.writeln("❌ Missing <tool_id>");
+      stdout.writeln("Usage: ${CommandName.opentool} ${CommandName.tool} ${ToolCommandName.load} <tool_id>");
+      return;
+    }
+    OpenTool? opentool = await daemonClient.loadTool(toolId);
+    stdout.writeln("${opentool?.toJson()}");
+  }
+
+  /// opentool tool alias <tool_id> --alias <newAlias>
+  Future<void> _handleAlias(ArgResults results) async {
+    String? toolId = results.rest.isNotEmpty ? results.rest.first : null;
+    if (toolId == null) {
+      stdout.writeln("❌ Missing <tool_id>");
+      stdout.writeln("Usage: ${CommandName.opentool} ${CommandName.tool} ${ToolCommandName.alias} <tool_id> --alias <newAlias>");
+      return;
+    }
+    String newAlias = results['alias'] as String;
+    ToolDto toolDto = await daemonClient.setAliasTool(toolId, newAlias);
+    String title = "id\talias\tstatus\thost\tport";
+    String separator = "===================================";
+    String line = "${toolDto.id}\t${toolDto.alias}\t${toolDto.status}\t${toolDto.host}\t${toolDto.port}";
+    stdout.writeln("$title\n$separator\n$line");
+  }
+}
+
+const _toolCommandSpecs = [
+  SubCommandSpec(ToolCommandName.list, 'List running OpenTool Instances',
+    [
+      CommandArgumentSpec(name: 'all', required: false, defaultValue: '0', description: 'Show all tools including stopped ones.', example: '--all 1',),
+    ],
+  ),
+  SubCommandSpec(
+    ToolCommandName.start, 'Start a tool instance from a server',
+    [
+      CommandArgumentSpec(name: 'server_id', required: true, isPositional:true, description: 'Server ID to start a tool from.',),
+      CommandArgumentSpec(name: 'hostType', required: false, defaultValue: '0.0.0.0', description: 'Server Host Type, 0.0.0.0 for any, 127.0.0.1 for localhost.', example: '--hostType 127.0.0.1',),
+    ],
+  ),
+  SubCommandSpec('stop', 'Stop a running tool instance',
+    [
+      CommandArgumentSpec(name: 'id', required: true, isPositional:true, description: 'Tool instance ID.',),
+    ],
+  ),
+  SubCommandSpec('rm', 'Remove a tool instance',
+    [
+      CommandArgumentSpec(name: 'id', required: true, isPositional:true, description: 'Tool instance ID.',),
+    ],
+  ),
+  SubCommandSpec('call', 'Call a tool and wait for result', /// opentool tool stream-call --id <tool_id> --callId <callId> --function <functionName> --arguments <json>
+    [
+      CommandArgumentSpec(name: 'id', required: true, isPositional:true, description: 'Tool instance ID.',),
+      CommandArgumentSpec(name: 'callId', required: false, defaultValue: '<New Generate ID>', description: 'Identify the call.', example: '--callId <callId>',),
+      CommandArgumentSpec(name: 'function', required: true, description: 'Function be called.', example: '--function <functionName>',),
+      CommandArgumentSpec(name: 'arguments', required: false, defaultValue: '{}', description: 'Identify the call.', example: '--arguments \'{"arg1": "value1", "arg2": "value2"}\'',),
+    ],
+  ),
+  SubCommandSpec('stream-call', 'Call a tool and stream result',
+    [
+      CommandArgumentSpec(name: 'id', required: true, isPositional:true, description: 'Tool instance ID',),
+      CommandArgumentSpec(name: 'callId', required: false, defaultValue: '<New Generate ID>', description: 'Identify the call.', example: '--callId <callId>',),
+      CommandArgumentSpec(name: 'function', required: true, description: 'Function be called.', example: '--function <functionName>',),
+      CommandArgumentSpec(name: 'arguments', required: false, defaultValue: '{}', description: 'Identify the call.', example: '--arguments \'{"arg1": "value1", "arg2": "value2"}\'',),
+    ],
+  ),
+  SubCommandSpec('load', 'Load a tool into memory',
+    [
+      CommandArgumentSpec(name: 'id', required: true, isPositional:true, description: 'Tool instance ID.',),
+    ],
+  ),
+  SubCommandSpec('alias', 'Modify alias of a tool',
+    [
+      CommandArgumentSpec(name: 'id', required: true, isPositional:true, description: 'Tool instance ID.',),
+      CommandArgumentSpec(name: 'alias', required: true, isPositional:true, description: 'New alias for tool.',),
+    ],
+  ),
+];
