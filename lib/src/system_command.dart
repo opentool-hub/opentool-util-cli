@@ -24,11 +24,17 @@ class SystemCommand  implements Command {
   @override
   String get description => 'System Commands (login, logout, etc)';
 
+  bool supports(String firstArg) {
+    return firstArg == SystemCommandName.login ||
+        firstArg == SystemCommandName.logout ||
+        firstArg == SystemCommandName.whoami ||
+        firstArg == SystemCommandName.version || firstArg == SystemCommandName.versionShort;
+  }
+
   @override
   void configure(ArgParser parser) {
-    parser
-      ..addFlag('version', abbr: 'v', negatable: false, help: 'Show version')
-      ..addFlag('help', abbr: 'h', negatable: false, help: 'Show help');
+    parser.addFlag('version', abbr: 'v', negatable: false, help: 'Show version');
+    parser.addFlag('help', abbr: 'h', negatable: false, help: 'Show help');
   }
 
   @override
@@ -112,79 +118,3 @@ class SystemCommand  implements Command {
 
 /// Marker exception so main() knows "System didn't handle this → try next layer"
 class NotHandled implements Exception {}
-
-
-// class SystemCommand implements Command {
-//   DaemonClient daemonClient;
-//
-//   SystemCommand(this.daemonClient);
-//
-//   @override
-//   String get name => 'server';
-//
-//   @override
-//   String get description => 'OpenTool Server <command>';
-//
-//   @override
-//   void configure(ArgParser parser) {
-//     parser.addCommand(SystemCommandName.version);
-//     parser.addCommand(SystemCommandName.login);
-//     parser.addCommand(SystemCommandName.whoami);
-//     parser.addCommand(SystemCommandName.logout);
-//   }
-//
-//   @override
-//   Future<void> run(ArgResults results) async {
-//     final sub = results.command;
-//     if (sub == null) {
-//       _printUsage();
-//       return;
-//     }
-//
-//     switch (sub.name) {
-//       case SystemCommandName.version: await _handleVersion(sub); break;
-//       case SystemCommandName.login: await _handleLogin(sub); break;
-//       case SystemCommandName.whoami: await _handleWhoami(sub); break;
-//       case SystemCommandName.logout: await _handleLogout(sub); break;
-//       default: _printUsage();
-//     }
-//   }
-//
-//   void _printUsage() {
-//     print('Usage: opentool <command>');
-//     print('  ${SystemCommandName.version}   Show OpenTool Daemon Version');
-//     print('  ${SystemCommandName.login}  Login to OpenTool Hub');
-//     print('  ${SystemCommandName.whoami}   Show Current OpenTool Hub User');
-//     print('  ${SystemCommandName.logout}  Clear OpenTool Hub User Information');
-//   }
-//
-//   /// opentool -v, --version
-//   Future<void> _handleVersion(ArgResults results) async {
-//     VersionDto versionDto = await daemonClient.getVersion();
-//     stdout.writeln('${versionDto.toJson()}');
-//   }
-//
-//   /// opentool login <registry>/<username>
-//   /// Default registry `opentool-hub.com`
-//   Future<void> _handleLogin(ArgResults results) async {
-//     String username = results['username'];
-//     stdin.echoMode = false;  // Disable echo
-//     String? password = stdin.readLineSync();
-//     stdin.echoMode = true;   // Enable echo
-//     LoginInfoDto loginInfoDto = LoginInfoDto(username: username, password: password??"");
-//     LoginResultDto loginResultDto = await daemonClient.loginHub(loginInfoDto);
-//     stdout.writeln('Login Successfully: ${loginResultDto.toJson()}');
-//   }
-//
-//   /// opentool whoami
-//   Future<void> _handleWhoami(ArgResults results) async {
-//     UserInfoDto userInfo = await daemonClient.userHub();
-//     stdout.writeln('${userInfo.toJson()}');
-//   }
-//
-//   /// opentool logout
-//   Future<void> _handleLogout(ArgResults results) async {
-//     UserInfoDto userInfo = await daemonClient.logoutHub();
-//     stdout.writeln('Logout Successfully: ${userInfo.toJson()}');
-//   }
-// }

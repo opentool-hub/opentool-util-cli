@@ -7,8 +7,7 @@ environment:
   sdk: ">=3.8.0 <4.0.0"
 
 dependencies:
-  args: ^2.5.0
-  dio: ^5.8.0+1
+  args: ^2.7.0
   opentool_daemon:
     path: ../opentool-util-daemon
   opentool_dart:

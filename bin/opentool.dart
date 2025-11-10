@@ -4,14 +4,18 @@ import 'package:opentool_daemon/opentool_daemon_client.dart';
 
 Future<void> main(List<String> args) async {
   DaemonClient daemonClient = DaemonClient();
-  final sys = SystemCommand(daemonClient);
+  SystemCommand systemCommand = SystemCommand(daemonClient);
 
-  try {
-    // Let system command try handle args first
-    await sys.run(ArgParser().parse(args));
-    return;
-  } on NotHandled {
-    // Continue to subcommand registry
+  if(args.isNotEmpty && systemCommand.supports(args.first)) {
+    ArgParser parser = ArgParser();
+    systemCommand.configure(parser);
+    try {
+      // Let system command try handle args first
+      await systemCommand.run(parser.parse(args));
+      return;
+    } on NotHandled {
+      // Continue to subcommand registry
+    }
   }
   final registry = CommandRegistry()
     ..register(ServerCommand(daemonClient))

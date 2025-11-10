@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:args/args.dart';
 import 'package:opentool_daemon/opentool_daemon_client.dart';
 import 'command.dart';
+import 'util/path_util.dart';
 
 class ServerCommandName {
   static const String list = 'ls';
@@ -122,7 +123,9 @@ class ServerCommand implements Command {
     String name = results['name'] as String;
     String? tag = results['tag'] as String?;
 
-    BuildInfoDto buildInfoDto = BuildInfoDto(opentoolfile: opentoolfile, name: name, tag: tag??NULL_TAG);
+    String opentoolfilePath = PathUtil.absolute(opentoolfile);
+
+    BuildInfoDto buildInfoDto = BuildInfoDto(opentoolfile: opentoolfilePath, name: name, tag: tag??NULL_TAG);
     await daemonClient.buildServer(buildInfoDto,
       onStart: (EventMessageDto startMessage) {
         stdout.writeln("Build Start - ${startMessage.message}");
@@ -217,14 +220,16 @@ class ServerCommand implements Command {
       return;
     }
     String path = results['output'] as String;
-    ServerIdDto serverIdDto = await daemonClient.exportServer(serverId, path);
-    stdout.writeln("Export Finished - id: ${serverIdDto.id}, path: $path");
+    String absPath = PathUtil.absolute(path);
+    ServerIdDto serverIdDto = await daemonClient.exportServer(serverId, absPath);
+    stdout.writeln("Export Finished - id: ${serverIdDto.id}, path: $absPath");
   }
 
   /// opentool server import [--file <file>]
   Future<void> _handleImport(ArgResults results) async {
     String path = results['file'] as String;
-    OpenToolServerDto serverDto = await daemonClient.importServer(path);
+    String absPath = PathUtil.absolute(path);
+    OpenToolServerDto serverDto = await daemonClient.importServer(absPath);
     String title = "id\talias\tregistry\trepo\tname\ttag";
     String separator = "===================================";
     String line = "${serverDto.id}\t${serverDto.alias}\t${serverDto.registry}\t${serverDto.repo}\t${serverDto.name}\t${serverDto.tag}";
