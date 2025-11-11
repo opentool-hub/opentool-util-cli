@@ -30,19 +30,25 @@ class ServerCommand implements Command {
   @override
   void configure(ArgParser parser) {
     parser.addFlag('help', abbr: 'h', negatable: false, help: 'Show help for server commands');
-    ArgParser add(ArgParser sub) {
+
+    for (final spec in _serverCommandSpecs) {
+      final sub = ArgParser();
       sub.addFlag('help', abbr: 'h', negatable: false, help: 'Show help');
-      return sub;
+
+      for (final arg in spec.args) {
+        if (arg.isPositional) continue;
+
+        sub.addOption(
+          arg.name,
+          help: arg.description +
+              (arg.defaultValue != null ? ' (default: ${arg.defaultValue})' : ''),
+          defaultsTo: arg.defaultValue,
+          valueHelp: arg.name,
+        );
+      }
+
+      parser.addCommand(spec.name, sub);
     }
-    parser.addCommand(ServerCommandName.list, add(ArgParser()));
-    parser.addCommand(ServerCommandName.build, add(ArgParser()));
-    parser.addCommand(ServerCommandName.remove, add(ArgParser()));
-    parser.addCommand(ServerCommandName.tag, add(ArgParser()));
-    parser.addCommand(ServerCommandName.pull, add(ArgParser()));
-    parser.addCommand(ServerCommandName.push, add(ArgParser()));
-    parser.addCommand(ServerCommandName.export, add(ArgParser()));
-    parser.addCommand(ServerCommandName.import, add(ArgParser()));
-    parser.addCommand(ServerCommandName.alias, add(ArgParser()));
   }
 
   @override

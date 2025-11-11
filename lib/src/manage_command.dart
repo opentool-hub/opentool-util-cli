@@ -3,7 +3,7 @@ import 'package:args/args.dart';
 import 'package:opentool_daemon/opentool_daemon_client.dart';
 import 'command.dart';
 
-class SystemCommandName {
+class ManageCommandName {
   static const String versionShort = '-v';
   static const String version = '--version';
   static const String login = 'login';
@@ -13,10 +13,10 @@ class SystemCommandName {
   static const String help = '--help';
 }
 
-class SystemCommand  implements Command {
+class ManageCommand  implements Command {
   DaemonClient daemonClient;
 
-  SystemCommand(this.daemonClient);
+  ManageCommand(this.daemonClient);
 
   @override
   String get name => ''; // top-level, not a named command
@@ -25,10 +25,10 @@ class SystemCommand  implements Command {
   String get description => 'System Commands (login, logout, etc)';
 
   bool supports(String firstArg) {
-    return firstArg == SystemCommandName.login ||
-        firstArg == SystemCommandName.logout ||
-        firstArg == SystemCommandName.whoami ||
-        firstArg == SystemCommandName.version || firstArg == SystemCommandName.versionShort;
+    return firstArg == ManageCommandName.login ||
+        firstArg == ManageCommandName.logout ||
+        firstArg == ManageCommandName.whoami ||
+        firstArg == ManageCommandName.version || firstArg == ManageCommandName.versionShort;
   }
 
   @override
@@ -41,7 +41,7 @@ class SystemCommand  implements Command {
   Future<void> run(ArgResults results) async {
     final args = results.arguments;
 
-    if (args.isEmpty || args.contains(SystemCommandName.help) || args.contains(SystemCommandName.helpShort)) {
+    if (args.isEmpty || args.contains(ManageCommandName.help) || args.contains(ManageCommandName.helpShort)) {
       _printUsage();
       return;
     }
@@ -49,11 +49,11 @@ class SystemCommand  implements Command {
     final cmd = args.first;
 
     switch (cmd) {
-      case SystemCommandName.version:
-      case SystemCommandName.versionShort: await _handleVersion(); break;
-      case SystemCommandName.login: await _handleLogin(args.skip(1).toList()); break;
-      case SystemCommandName.logout: await _handleLogout(); break;
-      case SystemCommandName.whoami: await _handleWhoami(); break;
+      case ManageCommandName.version:
+      case ManageCommandName.versionShort: await _handleVersion(); break;
+      case ManageCommandName.login: await _handleLogin(args.skip(1).toList()); break;
+      case ManageCommandName.logout: await _handleLogout(); break;
+      case ManageCommandName.whoami: await _handleWhoami(); break;
       default:
       // Not system command → pass-through to registry
         throw NotHandled();
@@ -64,10 +64,10 @@ class SystemCommand  implements Command {
     stdout.writeln('Usage: ${CommandName.opentool} <command> [options]');
     stdout.writeln('');
     stdout.writeln('System Commands:');
-    stdout.writeln('  ${SystemCommandName.versionShort}, ${SystemCommandName.version}    Show version');
-    stdout.writeln('  ${SystemCommandName.login} <registry>/<username>   Login to registry');
-    stdout.writeln('  ${SystemCommandName.whoami}       Show current logged user');
-    stdout.writeln('  ${SystemCommandName.logout}       Logout current user');
+    stdout.writeln('  ${ManageCommandName.versionShort}, ${ManageCommandName.version}    Show version');
+    stdout.writeln('  ${ManageCommandName.login} <registry>/<username>   Login to registry');
+    stdout.writeln('  ${ManageCommandName.whoami}       Show current logged user');
+    stdout.writeln('  ${ManageCommandName.logout}       Logout current user');
     stdout.writeln('');
 
     stdout.writeln('Run "${CommandName.opentool} ${CommandName.server} --help" or "${CommandName.opentool} ${CommandName.tool} --help" for subcommands.');
@@ -82,7 +82,7 @@ class SystemCommand  implements Command {
   /// Default registry `opentool-hub.com`
   Future<void> _handleLogin(List<String> args) async {
     if (args.isEmpty) {
-      stdout.writeln('Usage: ${CommandName.opentool} ${SystemCommandName.login} <registry>/<username>');
+      stdout.writeln('Usage: ${CommandName.opentool} ${ManageCommandName.login} <registry>/<username>');
       return;
     }
 

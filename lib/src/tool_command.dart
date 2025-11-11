@@ -7,6 +7,7 @@ import 'command.dart';
 
 class ToolCommandName {
   static const String list = 'ls';
+  static const String run = 'run';
   static const String start = 'start';
   static const String stop = 'stop';
   static const String call = 'call';
@@ -29,13 +30,25 @@ class ToolCommand implements Command {
   @override
   void configure(ArgParser parser) {
     parser.addFlag('help', abbr: 'h', negatable: false, help: 'Show help for server commands');
-    parser.addCommand(ToolCommandName.list);
-    parser.addCommand(ToolCommandName.start);
-    parser.addCommand(ToolCommandName.stop);
-    parser.addCommand(ToolCommandName.call);
-    parser.addCommand(ToolCommandName.streamCall);
-    parser.addCommand(ToolCommandName.load);
-    parser.addCommand(ToolCommandName.alias);
+
+    for (final spec in _toolCommandSpecs) {
+      final sub = ArgParser();
+      sub.addFlag('help', abbr: 'h', negatable: false, help: 'Show help');
+
+      for (final arg in spec.args) {
+        if (arg.isPositional) continue;
+
+        sub.addOption(
+          arg.name,
+          help: arg.description +
+              (arg.defaultValue != null ? ' (default: ${arg.defaultValue})' : ''),
+          defaultsTo: arg.defaultValue,
+          valueHelp: arg.name,
+        );
+      }
+
+      parser.addCommand(spec.name, sub);
+    }
   }
 
   @override
@@ -53,6 +66,7 @@ class ToolCommand implements Command {
 
     switch (sub.name) {
       case ToolCommandName.list: await _handleList(sub); break;
+      case ToolCommandName.run: await _handleRun(sub); break;
       case ToolCommandName.start: await _handleStart(sub); break;
       case ToolCommandName.stop: await _handleStop(sub); break;
       case ToolCommandName.call: await _handleCall(sub); break;
@@ -103,22 +117,39 @@ class ToolCommand implements Command {
     stdout.writeln("$title\n$separator\n$multiline");
   }
 
-  /// opentool tool start <server_id> [--hostType=<hostType>]
-  Future<void> _handleStart(ArgResults results) async {
+  /// opentool tool run <server_id> [--hostType=<hostType>]
+  Future<void> _handleRun(ArgResults results) async {
     String? serverId = results.rest.isNotEmpty ? results.rest.first : null;
     if (serverId == null) {
       stdout.writeln("❌ Missing <serverId>");
-      stdout.writeln("Usage: ${CommandName.opentool} ${CommandName.tool} ${ToolCommandName.call} <serverId> [--hostType=<hostType>]");
+      stdout.writeln("Usage: ${CommandName.opentool} ${CommandName.tool} ${ToolCommandName.run} <serverId> [--hostType=<hostType>]");
       return;
     }
     String? hostType = results['hostType'] as String?;
-    await daemonClient.startServer(serverId, hostType??HostType.ANY,
+    await daemonClient.runServer(serverId, hostType??HostType.ANY,
     onData: (CommandResultDto result) {
       stdout.writeln(result.output);
     },
     onError: (CommandResultDto result) {
       stderr.writeln(result.error);
     });
+  }
+
+  /// opentool tool start <tool_id>
+  Future<void> _handleStart(ArgResults results) async {
+    String? tool_id = results.rest.isNotEmpty ? results.rest.first : null;
+    if (tool_id == null) {
+      stdout.writeln("❌ Missing <tool_id>");
+      stdout.writeln("Usage: ${CommandName.opentool} ${CommandName.tool} ${ToolCommandName.start} <toolId>");
+      return;
+    }
+    await daemonClient.startTool(tool_id,
+      onData: (CommandResultDto result) {
+        stdout.writeln(result.output);
+      },
+      onError: (CommandResultDto result) {
+        stderr.writeln(result.error);
+      });
   }
 
   /// opentool tool stop <tool_id>
@@ -203,10 +234,16 @@ const _toolCommandSpecs = [
     ],
   ),
   SubCommandSpec(
-    ToolCommandName.start, 'Start a tool instance from a server',
+    ToolCommandName.run, 'Start a tool instance from a server',
     [
       CommandArgumentSpec(name: 'server_id', required: true, isPositional:true, description: 'Server ID to start a tool from.',),
       CommandArgumentSpec(name: 'hostType', required: false, defaultValue: '0.0.0.0', description: 'Server Host Type, 0.0.0.0 for any, 127.0.0.1 for localhost.', example: '--hostType 127.0.0.1',),
+    ],
+  ),
+  SubCommandSpec(
+    ToolCommandName.start, 'Start a tool instance',
+    [
+      CommandArgumentSpec(name: 'tool_id', required: true, isPositional:true, description: 'Tool ID to start a tool.',),
     ],
   ),
   SubCommandSpec('stop', 'Stop a running tool instance',
