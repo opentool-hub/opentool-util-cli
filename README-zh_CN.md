@@ -70,3 +70,19 @@ opentool logout                    # 注销并清理本地会话
 | 读取 opentool JSON / 重命名 | `opentool tool load <toolId>` · `opentool tool alias <toolId> --alias calc-dev` |
 
 Tool 子命令会实时转发守护进程的标准输出/错误，便于在终端中观察执行过程。
+
+### 快捷命令
+
+| 快捷命令                                                    | 等价完整命令                                                                                     |
+|---------------------------------------------------------|--------------------------------------------------------------------------------------------|
+| `opentool servers`                                      | `opentool server ls`                                                                       |
+| `opentool rms <serverId>`                               | `opentool server rm <serverId>`                                                            |
+| `opentool run <serverId> [-h 127.0.0.1]`                | `opentool tool run <serverId> --hostType 127.0.0.1`                                        |
+| `opentool ps [-a]`（`-a` ⇒ `--all 1`）                    | `opentool tool ls --all 1`                                                                 |
+| `opentool stop <toolId>`                                | `opentool tool stop <toolId>`                                                              |
+| `opentool rm <toolId>`                                  | `opentool tool rm <toolId>`                                                                |
+| `opentool build -t my-server[:tag] [-f ./Opentoolfile]` | `opentool server build --opentoolfile ./Opentoolfile --name my-server --tag <tag\|latest>` |
+| `opentool pull repo/name[:tag]`                         | `opentool server pull repo/name[:tag]`                                                     |
+| `opentool push <serverId>`                              | `opentool server push <serverId>`                                                          |
+
+CLI 会在内部展开成表格右侧的完整指令。

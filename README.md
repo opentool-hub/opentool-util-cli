@@ -72,3 +72,19 @@ Append `--help` after any subcommand for argument details.
 | Load opentool JSON / rename | `opentool tool load <toolId>` · `opentool tool alias <toolId> --alias calc-dev` |
 
 These commands stream daemon stdout/stderr so you can observe progress live.
+
+### Shortcuts
+
+| Shortcut                                                | Equivalent                                                                                 |
+|---------------------------------------------------------|--------------------------------------------------------------------------------------------|
+| `opentool servers`                                      | `opentool server ls`                                                                       |
+| `opentool rms <serverId>`                               | `opentool server rm <serverId>`                                                            |
+| `opentool run <serverId> [-h 127.0.0.1]`                | `opentool tool run <serverId> --hostType 127.0.0.1`                                        |
+| `opentool ps [-a]` (`-a` ⇒ `--all 1`)                   | `opentool tool ls --all 1`                                                                 |
+| `opentool stop <toolId>`                                | `opentool tool stop <toolId>`                                                              |
+| `opentool rm <toolId>`                                  | `opentool tool rm <toolId>`                                                                |
+| `opentool build -t my-server[:tag] [-f ./Opentoolfile]` | `opentool server build --opentoolfile ./Opentoolfile --name my-server --tag <tag\|latest>` |
+| `opentool pull repo/name[:tag]`                         | `opentool server pull repo/name[:tag]`                                                     |
+| `opentool push <serverId>`                              | `opentool server push <serverId>`                                                          |
+
+They expand internally to the full commands above.
