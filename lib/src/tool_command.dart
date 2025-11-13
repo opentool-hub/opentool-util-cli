@@ -154,7 +154,12 @@ class ToolCommand implements Command {
 
   /// opentool tool stop <tool_id>
   Future<void> _handleStop(ArgResults results) async {
-    String toolId = results['id'] as String;
+    String? toolId = results.rest.isNotEmpty ? results.rest.first : null;
+    if (toolId == null) {
+      stdout.writeln("❌ Missing <tool_id>");
+      stdout.writeln("Usage: ${CommandName.opentool} ${CommandName.tool} ${ToolCommandName.stop} <tool_id>");
+      return;
+    }
     ToolIdDto toolIdDto = await daemonClient.stopTool(toolId);
     stdout.writeln("Stop successfully: ${toolIdDto.id}");
   }

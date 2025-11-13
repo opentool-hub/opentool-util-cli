@@ -22,7 +22,7 @@ class ManageCommand  implements Command {
   String get name => ''; // top-level, not a named command
 
   @override
-  String get description => 'System Commands (login, logout, etc)';
+  String get description => 'Manage Commands (login, logout, etc)';
 
   bool supports(String firstArg) {
     return firstArg == ManageCommandName.login ||
@@ -63,7 +63,7 @@ class ManageCommand  implements Command {
   void _printUsage() {
     stdout.writeln('Usage: ${CommandName.opentool} <command> [options]');
     stdout.writeln('');
-    stdout.writeln('System Commands:');
+    stdout.writeln('Manage Commands:');
     stdout.writeln('  ${ManageCommandName.versionShort}, ${ManageCommandName.version}    Show version');
     stdout.writeln('  ${ManageCommandName.login} <registry>/<username>   Login to registry');
     stdout.writeln('  ${ManageCommandName.whoami}       Show current logged user');
@@ -116,5 +116,5 @@ class ManageCommand  implements Command {
   }
 }
 
-/// Marker exception so main() knows "System didn't handle this → try next layer"
+/// Marker exception so main() knows "Manage layer didn't handle this → try next layer"
 class NotHandled implements Exception {}

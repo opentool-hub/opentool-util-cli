@@ -18,60 +18,55 @@ OpenTool的命令行工具，用于访问OpenTool Daemon服务，管理本地Ope
 
 ### macOS / Linux:
 ```bash
-dart compile exe bin/opentool_cli.dart -o build/opentool
+dart compile exe bin/opentool.dart -o build/opentool
 chmod +x build/opentool
 ./build/opentool --help
 ```
 
 ### Windows:
 ```bash
-dart compile exe bin/opentool_cli.dart -o build/opentool.exe
-build\opentool.exe --help```
+dart compile exe bin/opentool.dart -o build/opentool.exe
+build\opentool.exe --help
 ```
 
 ---
 
 ## 使用
 
-### 查看帮助：
+### 管理命令
+
+无需 `server`/`tool` 前缀即可使用的守护进程级别操作：
 
 ```bash
-opentool --help
+opentool --help                    # 显示全局帮助
+opentool --version                 # 输出守护进程版本（JSON）
+opentool login hub.example/user    # 交互式登录（提示输入密码）
+opentool whoami                    # 查看当前登录用户
+opentool logout                    # 注销并清理本地会话
 ```
 
-### 显示所有已注册的OpenTool Server：
+### Server 生命周期（`opentool server <子命令>`）
 
-```bash
-opentool list
-```
+| 操作                  | 命令                                                                                                 |
+|---------------------|----------------------------------------------------------------------------------------------------|
+| 查看已注册 Server        | `opentool server ls`                                                                               |
+| 从 `Opentoolfile` 构建 | `opentool server build --opentoolfile ./Opentoolfile --name my-server --tag 0.1.0`                 |
+| 删除或重新打 tag          | `opentool server rm <serverId>` · `opentool server tag <serverId> <tag>`                           |
+| 拉取 / 推送 Server      | `opentool server pull repo/name[:tag]` · `opentool server push <serverId>`                         |
+| 导出 / 导入包            | `opentool server export <serverId> --output ./dist` · `opentool server import --file ./server.ots` |
+| 修改别名                | `opentool server alias <serverId> <alias>`                                                         |
 
-### 重命名OpenTool Server:
+所有子命令都可追加 `--help` 查看完整参数说明。
 
-```bash
-opentool rename --id <Server ID> --name "My Server 1"
-```
+### Tool 操作（`opentool tool <子命令>`）
 
-### 调用工具:
+| 操作                     | 命令                                                                              |
+|------------------------|---------------------------------------------------------------------------------|
+| 查看 Tool 实例             | `opentool tool ls --all 1`                                                      |
+| 直接运行 Server            | `opentool tool run <serverId> --hostType 127.0.0.1`                             |
+| 启动 / 停止                | `opentool tool start <toolId>` · `opentool tool stop <toolId>`                  |
+| 调用函数                   | `opentool tool call <toolId> --function add --arguments '{"a":1,"b":2}'`        |
+| 流式调用                   | `opentool tool streamCall <toolId> --function add`                              |
+| 读取 opentool JSON / 重命名 | `opentool tool load <toolId>` · `opentool tool alias <toolId> --alias calc-dev` |
 
-```bash
-opentool call --id <Server ID> --callId call001 --functionName add --arguments '{"a": 1, "b": 2}'
-```
-
-### 下载OpenTool描述文件:
-
-```bash
-opentool load --id <Server ID>
-```
-
-### 停止OpenTool Server的进程:
-
-```bash
-opentool stop --id <Server ID>
-```
-
-### 删除OpenTool Server的实例:
-
-```bash
-opentool rm --id <Server ID>
-```
-
+Tool 子命令会实时转发守护进程的标准输出/错误，便于在终端中观察执行过程。

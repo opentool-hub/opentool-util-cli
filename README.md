@@ -19,7 +19,7 @@ A command-line interface (CLI) to access the OpenTool Daemon Server for managing
 ### macOS / Linux:
 
 ```bash
-dart compile exe bin/opentool_cli.dart -o build/opentool
+dart compile exe bin/opentool.dart -o build/opentool
 chmod +x build/opentool
 ./build/opentool --help
 ```
@@ -27,7 +27,7 @@ chmod +x build/opentool
 ### Windows:
 
 ```bash
-dart compile exe bin/opentool_cli.dart -o build/opentool.exe
+dart compile exe bin/opentool.dart -o build/opentool.exe
 build\opentool.exe --help
 ```
 
@@ -35,45 +35,40 @@ build\opentool.exe --help
 
 ## 🚀 Usage
 
-### Show Help:
+### Manage commands
+
+Use these without specifying `server` or `tool` to access daemon-level workflows.
 
 ```bash
-opentool --help
+opentool --help                    # show global help
+opentool --version                 # fetch daemon version (JSON)
+opentool login hub.example/user    # interactive login (password prompt)
+opentool whoami                    # print current authenticated user
+opentool logout                    # revoke stored session
 ```
 
-### List All Registered OpenTool Servers:
+### Server lifecycle (`opentool server <subcommand>`)
 
-```bash
-opentool list
-```
+| Action                       | Command                                                                                            |
+|------------------------------|----------------------------------------------------------------------------------------------------|
+| List registered servers      | `opentool server ls`                                                                               |
+| Build from `Opentoolfile`    | `opentool server build --opentoolfile ./Opentoolfile --name my-server --tag 0.1.0`                 |
+| Remove or retag              | `opentool server rm <serverId>` · `opentool server tag <serverId> <tag>`                           |
+| Pull / push registry servers | `opentool server pull repo/name[:tag]` · `opentool server push <serverId>`                         |
+| Export / import bundles      | `opentool server export <serverId> --output ./dist` · `opentool server import --file ./server.ots` |
+| Update alias                 | `opentool server alias <serverId> <alias>`                                                         |
 
-### Rename an OpenTool Server:
+Append `--help` after any subcommand for argument details.
 
-```bash
-opentool rename --id <Server ID> --name "My Server 1"
-```
+### Tool operations (`opentool tool <subcommand>`)
 
-### Call a Tool:
+| Action                      | Command                                                                         |
+|-----------------------------|---------------------------------------------------------------------------------|
+| List tool instances         | `opentool tool ls --all 1`                                                      |
+| Run a server as tool        | `opentool tool run <serverId> --hostType 127.0.0.1`                             |
+| Start / stop                | `opentool tool start <toolId>` · `opentool tool stop <toolId>`                  |
+| Call                        | `opentool tool call <toolId> --function add --arguments '{"a":1,"b":2}'`        |
+| Stream call                 | `opentool tool streamCall <toolId> --function add`                              |
+| Load opentool JSON / rename | `opentool tool load <toolId>` · `opentool tool alias <toolId> --alias calc-dev` |
 
-```bash
-opentool call --id <Server ID> --callId call001 --functionName add --arguments '{"a": 1, "b": 2}'
-```
-
-### Download OpenTool Description File:
-
-```bash
-opentool load --id <Server ID>
-```
-
-### Stop a Running OpenTool Server Process:
-
-```bash
-opentool stop --id <Server ID>
-```
-
-### Remove a Registered OpenTool Server Instance:
-
-```bash
-opentool rm --id <Server ID>
-```
-
+These commands stream daemon stdout/stderr so you can observe progress live.

@@ -1,0 +1,54 @@
+import 'package:args/args.dart';
+import 'package:test/test.dart';
+
+import 'package:opentool_cli/opentool_cli.dart';
+
+void main() {
+  group('CommandRegistry', () {
+    test('dispatches to registered command with parsed arguments', () async {
+      final registry = CommandRegistry();
+      final command = _RecordingCommand();
+      registry.register(command);
+
+      await registry.run(['record', '--value', '42']);
+
+      expect(command.configureCalled, isTrue);
+      expect(command.invocationCount, 1);
+      expect(command.lastResults?['value'], equals('42'));
+    });
+
+    test('handles positional arguments when running command', () async {
+      final registry = CommandRegistry();
+      final command = _RecordingCommand();
+      registry.register(command);
+
+      await registry.run(['record', 'positional']);
+
+      expect(command.lastResults?.rest, contains('positional'));
+    });
+  });
+}
+
+class _RecordingCommand implements Command {
+  int invocationCount = 0;
+  bool configureCalled = false;
+  ArgResults? lastResults;
+
+  @override
+  String get description => 'records invocations for testing';
+
+  @override
+  String get name => 'record';
+
+  @override
+  void configure(ArgParser parser) {
+    configureCalled = true;
+    parser.addOption('value');
+  }
+
+  @override
+  Future<void> run(ArgResults results) async {
+    invocationCount += 1;
+    lastResults = results;
+  }
+}
