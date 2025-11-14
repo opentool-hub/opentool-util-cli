@@ -9,7 +9,7 @@ ENV NEW_VALUE_2=test2
 # build
 RUN dart pub get
 RUN dart compile exe bin/main.dart -o build/$BUILD_TOOL_NAME
-RUN cp mock_tool.json build/mock_tool.json
+RUN cp bin/mock_tool.json build/mock_tool.json
 
 # run
 WORKDIR build

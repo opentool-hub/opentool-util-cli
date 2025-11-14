@@ -1,9 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:args/args.dart';
+import 'package:logging/logging.dart';
 import 'package:opentool_daemon/opentool_daemon_client.dart';
 import 'package:opentool_dart/opentool_dart.dart';
 import 'command.dart';
+import 'util/logger.dart';
 
 class ToolCommandName {
   static const String list = 'ls';
@@ -151,6 +153,11 @@ class ToolCommand implements Command {
     String multiline = lineList.join('\n');
 
     stdout.writeln("$title\n$separator\n$multiline");
+    logger.log(
+      LogModule.tool,
+      'list.result',
+      detail: 'count: ${toolDtoList.length}',
+    );
   }
 
   /// opentool tool run <server_id> [--hostType=<hostType>]
@@ -164,15 +171,38 @@ class ToolCommand implements Command {
       return;
     }
     String? hostType = results['hostType'] as String?;
-    await daemonClient.runServer(
-      serverId,
-      hostType ?? HostType.ANY,
-      onData: (CommandResultDto result) {
-        stdout.writeln(result.output);
-      },
-      onError: (CommandResultDto result) {
-        stderr.writeln(result.error);
-      },
+    void reportError(Object error, StackTrace stackTrace) {
+      final message = _formatSseError(error);
+      stderr.writeln('Run failed: $message');
+      logger.log(
+        LogModule.tool,
+        'run.error',
+        detail: 'serverId: $serverId error: $message',
+        level: Level.SEVERE,
+      );
+    }
+
+    try {
+      await daemonClient.runServer(
+        serverId,
+        hostType ?? HostType.ANY,
+        onData: (CommandResultDto result) {
+          stdout.writeln(result.output);
+        },
+        onError: (CommandResultDto result) {
+          stderr.writeln(result.error);
+        },
+        onStreamError: reportError,
+      );
+    } on SseRequestException catch (error, stackTrace) {
+      reportError(error, stackTrace);
+    } catch (error, stackTrace) {
+      reportError(error, stackTrace);
+    }
+    logger.log(
+      LogModule.tool,
+      'run.request',
+      detail: 'serverId: $serverId hostType: ${hostType ?? HostType.ANY}',
     );
   }
 
@@ -186,15 +216,34 @@ class ToolCommand implements Command {
       );
       return;
     }
-    await daemonClient.startTool(
-      tool_id,
-      onData: (CommandResultDto result) {
-        stdout.writeln(result.output);
-      },
-      onError: (CommandResultDto result) {
-        stderr.writeln(result.error);
-      },
-    );
+    void reportError(Object error, StackTrace stackTrace) {
+      final message = _formatSseError(error);
+      stderr.writeln('Start failed: $message');
+      logger.log(
+        LogModule.tool,
+        'start.error',
+        detail: 'toolId: $tool_id error: $message',
+        level: Level.SEVERE,
+      );
+    }
+
+    try {
+      await daemonClient.startTool(
+        tool_id,
+        onData: (CommandResultDto result) {
+          stdout.writeln(result.output);
+        },
+        onError: (CommandResultDto result) {
+          stderr.writeln(result.error);
+        },
+        onStreamError: reportError,
+      );
+    } on SseRequestException catch (error, stackTrace) {
+      reportError(error, stackTrace);
+    } catch (error, stackTrace) {
+      reportError(error, stackTrace);
+    }
+    logger.log(LogModule.tool, 'start.request', detail: 'toolId: $tool_id');
   }
 
   /// opentool tool stop <tool_id>
@@ -209,6 +258,11 @@ class ToolCommand implements Command {
     }
     ToolIdDto toolIdDto = await daemonClient.stopTool(toolId);
     stdout.writeln("Stop successfully: ${toolIdDto.id}");
+    logger.log(
+      LogModule.tool,
+      'stop.success',
+      detail: 'toolId: ${toolIdDto.id}',
+    );
   }
 
   /// opentool tool call <tool_id> --callId <callId> --function <functionName> --arguments <json>
@@ -234,6 +288,11 @@ class ToolCommand implements Command {
     );
     ToolReturn toolReturn = await daemonClient.callTool(toolId, functionCall);
     stdout.writeln("${toolReturn.toJson()}");
+    logger.log(
+      LogModule.tool,
+      'call.result',
+      detail: toolReturn.toJson().toString(),
+    );
   }
 
   /// opentool tool stream-call <tool_id> --callId <callId> --function <functionName> --arguments <json>
@@ -256,13 +315,36 @@ class ToolCommand implements Command {
       name: name,
       arguments: arguments,
     );
-    await daemonClient.streamCallTool(
-      toolId,
-      functionCall,
-      onEvent: (String event, Map<String, dynamic> data) {
-        stdout.writeln("$event: ${jsonEncode(data)}");
-        if (event == 'done') return;
-      },
+    void reportError(Object error, StackTrace stackTrace) {
+      final message = _formatSseError(error);
+      stderr.writeln('Stream call failed: $message');
+      logger.log(
+        LogModule.tool,
+        'streamCall.error',
+        detail: 'toolId: $toolId error: $message',
+        level: Level.SEVERE,
+      );
+    }
+
+    try {
+      await daemonClient.streamCallTool(
+        toolId,
+        functionCall,
+        onEvent: (String event, Map<String, dynamic> data) {
+          stdout.writeln("$event: ${jsonEncode(data)}");
+          if (event == 'done') return;
+        },
+        onError: reportError,
+      );
+    } on SseRequestException catch (error, stackTrace) {
+      reportError(error, stackTrace);
+    } catch (error, stackTrace) {
+      reportError(error, stackTrace);
+    }
+    logger.log(
+      LogModule.tool,
+      'streamCall.request',
+      detail: 'toolId: $toolId callId: $id',
     );
   }
 
@@ -278,6 +360,11 @@ class ToolCommand implements Command {
     }
     OpenTool? opentool = await daemonClient.loadTool(toolId);
     stdout.writeln("${opentool?.toJson()}");
+    logger.log(
+      LogModule.tool,
+      'load.result',
+      detail: opentool?.toJson().toString() ?? '{}',
+    );
   }
 
   /// opentool tool alias <tool_id> --alias <newAlias>
@@ -297,6 +384,19 @@ class ToolCommand implements Command {
     String line =
         "${toolDto.id}\t${toolDto.alias}\t${toolDto.status}\t${toolDto.host}\t${toolDto.port}";
     stdout.writeln("$title\n$separator\n$line");
+    logger.log(
+      LogModule.tool,
+      'alias.success',
+      detail: 'toolId: ${toolDto.id} alias: ${toolDto.alias}',
+    );
+  }
+
+  String _formatSseError(Object error) {
+    if (error is SseRequestException) {
+      final body = error.body.trim().isEmpty ? '<no body>' : error.body.trim();
+      return 'HTTP ${error.statusCode} $body';
+    }
+    return error.toString();
   }
 }
 

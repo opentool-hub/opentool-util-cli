@@ -1,9 +1,12 @@
 import 'package:args/args.dart';
+import 'package:logging/logging.dart';
 import 'package:opentool_cli/opentool_cli.dart';
 import 'package:opentool_daemon/opentool_daemon_client.dart';
-import 'package:opentool_cli/src/shortcut_expander.dart';
 
 Future<void> main(List<String> args) async {
+
+  logger = ToolLogger(Level.INFO);
+
   DaemonClient daemonClient = DaemonClient();
   ManageCommand manageCommand = ManageCommand(daemonClient);
 

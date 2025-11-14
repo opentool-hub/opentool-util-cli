@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:args/args.dart';
 import 'package:opentool_daemon/opentool_daemon_client.dart';
 import 'command.dart';
+import 'util/logger.dart';
 
 class ManageCommandName {
   static const String versionShort = '-v';
@@ -13,7 +14,7 @@ class ManageCommandName {
   static const String help = '--help';
 }
 
-class ManageCommand  implements Command {
+class ManageCommand implements Command {
   DaemonClient daemonClient;
 
   ManageCommand(this.daemonClient);
@@ -28,12 +29,18 @@ class ManageCommand  implements Command {
     return firstArg == ManageCommandName.login ||
         firstArg == ManageCommandName.logout ||
         firstArg == ManageCommandName.whoami ||
-        firstArg == ManageCommandName.version || firstArg == ManageCommandName.versionShort;
+        firstArg == ManageCommandName.version ||
+        firstArg == ManageCommandName.versionShort;
   }
 
   @override
   void configure(ArgParser parser) {
-    parser.addFlag('version', abbr: 'v', negatable: false, help: 'Show version');
+    parser.addFlag(
+      'version',
+      abbr: 'v',
+      negatable: false,
+      help: 'Show version',
+    );
     parser.addFlag('help', abbr: 'h', negatable: false, help: 'Show help');
   }
 
@@ -41,7 +48,9 @@ class ManageCommand  implements Command {
   Future<void> run(ArgResults results) async {
     final args = results.arguments;
 
-    if (args.isEmpty || args.contains(ManageCommandName.help) || args.contains(ManageCommandName.helpShort)) {
+    if (args.isEmpty ||
+        args.contains(ManageCommandName.help) ||
+        args.contains(ManageCommandName.helpShort)) {
       _printUsage();
       return;
     }
@@ -50,12 +59,20 @@ class ManageCommand  implements Command {
 
     switch (cmd) {
       case ManageCommandName.version:
-      case ManageCommandName.versionShort: await _handleVersion(); break;
-      case ManageCommandName.login: await _handleLogin(args.skip(1).toList()); break;
-      case ManageCommandName.logout: await _handleLogout(); break;
-      case ManageCommandName.whoami: await _handleWhoami(); break;
+      case ManageCommandName.versionShort:
+        await _handleVersion();
+        break;
+      case ManageCommandName.login:
+        await _handleLogin(args.skip(1).toList());
+        break;
+      case ManageCommandName.logout:
+        await _handleLogout();
+        break;
+      case ManageCommandName.whoami:
+        await _handleWhoami();
+        break;
       default:
-      // Not system command → pass-through to registry
+        // Not system command → pass-through to registry
         throw NotHandled();
     }
   }
@@ -64,25 +81,46 @@ class ManageCommand  implements Command {
     stdout.writeln('Usage: ${CommandName.opentool} <command> [options]');
     stdout.writeln('');
     stdout.writeln('Manage Commands:');
-    stdout.writeln('  ${ManageCommandName.versionShort}, ${ManageCommandName.version}    Show version');
-    stdout.writeln('  ${ManageCommandName.login} <registry>/<username>   Login to registry');
-    stdout.writeln('  ${ManageCommandName.whoami}       Show current logged user');
+    stdout.writeln(
+      '  ${ManageCommandName.versionShort}, ${ManageCommandName.version}    Show version',
+    );
+    stdout.writeln(
+      '  ${ManageCommandName.login} <registry>/<username>   Login to registry',
+    );
+    stdout.writeln(
+      '  ${ManageCommandName.whoami}       Show current logged user',
+    );
     stdout.writeln('  ${ManageCommandName.logout}       Logout current user');
     stdout.writeln('');
 
-    stdout.writeln('Run "${CommandName.opentool} ${CommandName.server} --help" or "${CommandName.opentool} ${CommandName.tool} --help" for subcommands.');
+    stdout.writeln(
+      'Run "${CommandName.opentool} ${CommandName.server} --help" or "${CommandName.opentool} ${CommandName.tool} --help" for subcommands.',
+    );
   }
+
   /// opentool -v, --version
   Future<void> _handleVersion() async {
     VersionDto versionDto = await daemonClient.getVersion();
     stdout.writeln('${versionDto.toJson()}');
+    logger.log(
+      LogModule.manage,
+      'version.result',
+      detail: versionDto.toJson().toString(),
+    );
   }
 
   /// opentool login <registry>/<username>
   /// Default registry `opentool-hub.com`
   Future<void> _handleLogin(List<String> args) async {
     if (args.isEmpty) {
-      stdout.writeln('Usage: ${CommandName.opentool} ${ManageCommandName.login} <registry>/<username>');
+      stdout.writeln(
+        'Usage: ${CommandName.opentool} ${ManageCommandName.login} <registry>/<username>',
+      );
+      logger.log(
+        LogModule.manage,
+        'login.missing-args',
+        detail: 'rawArgs: ${args.join(' ')}',
+      );
       return;
     }
 
@@ -95,24 +133,43 @@ class ManageCommand  implements Command {
       username = parts.sublist(1).join('/');
     }
     stdout.write('Password: ');
-    stdin.echoMode = false;  // Disable echo
+    stdin.echoMode = false; // Disable echo
     String? password = stdin.readLineSync();
-    stdin.echoMode = true;   // Enable echo
-    LoginInfoDto loginInfoDto = LoginInfoDto(registry: registry, username: username, password: password??"");
+    stdin.echoMode = true; // Enable echo
+    LoginInfoDto loginInfoDto = LoginInfoDto(
+      registry: registry,
+      username: username,
+      password: password ?? "",
+    );
     LoginResultDto loginResultDto = await daemonClient.loginHub(loginInfoDto);
     stdout.writeln('Login Successfully: ${loginResultDto.toJson()}');
+    logger.log(
+      LogModule.manage,
+      'login.success',
+      detail: 'registry: $registry, username: $username',
+    );
   }
 
   /// opentool whoami
   Future<void> _handleWhoami() async {
     UserInfoDto userInfo = await daemonClient.userHub();
     stdout.writeln('${userInfo.toJson()}');
+    logger.log(
+      LogModule.manage,
+      'whoami.result',
+      detail: userInfo.toJson().toString(),
+    );
   }
 
   /// opentool logout
   Future<void> _handleLogout() async {
     UserInfoDto userInfo = await daemonClient.logoutHub();
     stdout.writeln('Logout Successfully: ${userInfo.toJson()}');
+    logger.log(
+      LogModule.manage,
+      'logout.success',
+      detail: userInfo.toJson().toString(),
+    );
   }
 }
 

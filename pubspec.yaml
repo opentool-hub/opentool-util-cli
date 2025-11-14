@@ -8,6 +8,7 @@ environment:
 
 dependencies:
   args: ^2.7.0
+  logging: ^1.2.0
   opentool_daemon:
     path: ../opentool-util-daemon
   opentool_dart:
