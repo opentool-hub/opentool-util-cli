@@ -6,3 +6,4 @@ export 'src/server_command.dart';
 export 'src/tool_command.dart';
 export 'src/shortcut_expander.dart';
 export 'src/util/logger.dart';
+export 'src/config.dart';

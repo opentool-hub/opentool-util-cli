@@ -1,9 +1,10 @@
 import 'dart:io';
 import 'package:logging/logging.dart';
+import '../config.dart';
 
 enum LogModule { manage, server, tool }
 
-late ToolLogger logger;
+late ToolLogger logger = ToolLogger(config.log?.level ?? Level.OFF);
 
 class ToolLogger {
   static final ToolLogger _singleton = ToolLogger._internal();
@@ -20,7 +21,9 @@ class ToolLogger {
   ToolLogger._internal() {
     _logger = Logger('OpenToolCliLogger');
     Logger.root.level = _level;
-    _logFile = File('${Directory.current.path}${Platform.pathSeparator}log${Platform.pathSeparator}cli.log');
+    _logFile = File(
+      '${Directory.current.path}${Platform.pathSeparator}log${Platform.pathSeparator}cli.log',
+    );
     _logFile.createSync(recursive: true);
 
     Logger.root.onRecord.listen((record) {
@@ -31,7 +34,12 @@ class ToolLogger {
     });
   }
 
-  void log(LogModule module, String message, {String detail = "{}", Level level = Level.INFO}) {
+  void log(
+    LogModule module,
+    String message, {
+    String detail = "{}",
+    Level level = Level.INFO,
+  }) {
     _logger?.log(level, "[${module.name.toUpperCase()}] $message - $detail");
   }
 }

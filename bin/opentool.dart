@@ -1,13 +1,13 @@
 import 'package:args/args.dart';
-import 'package:logging/logging.dart';
 import 'package:opentool_cli/opentool_cli.dart';
 import 'package:opentool_daemon/opentool_daemon_client.dart';
+import 'package:opentool_dart/opentool_dart.dart';
 
 Future<void> main(List<String> args) async {
+  String host = config.server?.host??HostType.LOCALHOST;
+  int port = config.server?.port??DAEMON_DEFAULT_PORT;
 
-  logger = ToolLogger(Level.INFO);
-
-  DaemonClient daemonClient = DaemonClient();
+  DaemonClient daemonClient = DaemonClient(host: host, port: port);
   ManageCommand manageCommand = ManageCommand(daemonClient);
 
   final expandedArgs = ShortcutExpander.expand(args);
