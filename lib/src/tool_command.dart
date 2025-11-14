@@ -89,6 +89,9 @@ class ToolCommand implements Command {
       case ToolCommandName.stop:
         await _handleStop(sub);
         break;
+      case ToolCommandName.remove:
+        await _handleRemove(sub);
+        break;
       case ToolCommandName.call:
         await _handleCall(sub);
         break;
@@ -183,17 +186,23 @@ class ToolCommand implements Command {
     }
 
     try {
-      await daemonClient.runServer(
+      final CommandResultDto result = await daemonClient.runServer(
         serverId,
         hostType ?? HostType.ANY,
-        onData: (CommandResultDto result) {
-          stdout.writeln(result.output);
-        },
-        onError: (CommandResultDto result) {
-          stderr.writeln(result.error);
-        },
-        onStreamError: reportError,
+        timeoutSeconds: 5,
       );
+      final output = result.output?.trim();
+      if (output != null && output.isNotEmpty) {
+        stdout.writeln(output);
+      }
+      final error = result.error?.trim();
+      if (error != null && error.isNotEmpty) {
+        stderr.writeln(error);
+      } else {
+        stdout.writeln(
+          'Tool is now starting in the daemon; use "${CommandName.opentool} ${CommandName.tool} ${ToolCommandName.list}" to check its status.',
+        );
+      }
     } on SseRequestException catch (error, stackTrace) {
       reportError(error, stackTrace);
     } catch (error, stackTrace) {
@@ -261,6 +270,25 @@ class ToolCommand implements Command {
     logger.log(
       LogModule.tool,
       'stop.success',
+      detail: 'toolId: ${toolIdDto.id}',
+    );
+  }
+
+  /// opentool tool rm <tool_id>
+  Future<void> _handleRemove(ArgResults results) async {
+    final String? toolId = results.rest.isNotEmpty ? results.rest.first : null;
+    if (toolId == null) {
+      stdout.writeln("❌ Missing <tool_id>");
+      stdout.writeln(
+        "Usage: ${CommandName.opentool} ${CommandName.tool} ${ToolCommandName.remove} <tool_id>",
+      );
+      return;
+    }
+    final ToolIdDto toolIdDto = await daemonClient.deleteTool(toolId);
+    stdout.writeln("Removed successfully: ${toolIdDto.id}");
+    logger.log(
+      LogModule.tool,
+      'remove.success',
       detail: 'toolId: ${toolIdDto.id}',
     );
   }
