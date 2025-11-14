@@ -246,6 +246,7 @@ class ToolCommand implements Command {
           stderr.writeln(result.error);
         },
         onStreamError: reportError,
+        timeoutSeconds: 5,
       );
     } on SseRequestException catch (error, stackTrace) {
       reportError(error, stackTrace);
