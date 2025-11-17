@@ -513,7 +513,7 @@ const _toolCommandSpecs = [
       ),
     ],
   ),
-  SubCommandSpec('stream-call', 'Call a tool and stream result', [
+  SubCommandSpec(ToolCommandName.streamCall, 'Call a tool and stream result', [
     CommandArgumentSpec(
       name: 'id',
       required: true,
