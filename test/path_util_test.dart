@@ -33,5 +33,15 @@ void main() {
       expect(p.isAbsolute(resolved), isTrue);
       expect(resolved.contains('..'), isFalse);
     });
+
+    test('expands leading tilde using user home directory', () {
+      final home = Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'];
+      expect(home, isNotNull,
+          reason: 'Expected HOME or USERPROFILE to be set for tilde expansion test');
+
+      final resolved = PathUtil.absolute('~/Downloads');
+
+      expect(resolved, p.join(home!, 'Downloads'));
+    });
   });
 }
