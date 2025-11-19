@@ -11,6 +11,7 @@ OpenTool的命令行工具，用于访问OpenTool Daemon服务，管理本地Ope
 - 管理本地OpenTool Server，包括list、rename、remove；
 - 操作OpenTool Server，包括call、stop；
 - 获取OpenTool Server的OpenTool JSON，并保存在当前目录
+- 通过 sudo 管理守护进程 API Key（创建、查看、删除）
 
 ---
 
@@ -43,6 +44,11 @@ opentool --version                 # 输出守护进程版本（JSON）
 opentool login hub.example/user    # 交互式登录（提示输入密码）
 opentool whoami                    # 查看当前登录用户
 opentool logout                    # 注销并清理本地会话
+
+# 需要 sudo 权限
+sudo opentool apikey create --name ci-runner   # 生成守护进程 API Key
+sudo opentool apikey ls                        # 查看已创建的 API Key
+sudo opentool apikey rm <apiKey>               # 删除指定的 API Key
 ```
 
 ### Server 生命周期（`opentool server <子命令>`）
@@ -62,14 +68,14 @@ opentool logout                    # 注销并清理本地会话
 
 | 操作                     | 命令                                                                              |
 |------------------------|---------------------------------------------------------------------------------|
-| 查看 Tool 实例             | `opentool tool ls --all 1`                                                      |
+| 查看 Tool 实例             | `opentool tool ls --all 1` · `sudo opentool tool ls --withApiKeys 1`            |
 | 直接运行 Server            | `opentool tool run <serverId> --hostType 127.0.0.1`                             |
 | 启动 / 停止                | `opentool tool start <toolId>` · `opentool tool stop <toolId>`                  |
 | 调用函数                   | `opentool tool call <toolId> --function add --arguments '{"a":1,"b":2}'`        |
 | 流式调用                   | `opentool tool streamCall <toolId> --function add`                              |
 | 读取 opentool JSON / 重命名 | `opentool tool load <toolId>` · `opentool tool alias <toolId> --alias calc-dev` |
 
-Tool 子命令会实时转发守护进程的标准输出/错误，便于在终端中观察执行过程。
+若需同时查看 Tool 对应的 API Key，追加 `--withApiKeys 1` 并以 sudo 运行即可。CLI 会自动处理守护进程 API Key 的创建与复用，无需手动输入。Tool 子命令会实时转发守护进程的标准输出/错误，便于在终端中观察执行过程。
 
 ### 快捷命令
 

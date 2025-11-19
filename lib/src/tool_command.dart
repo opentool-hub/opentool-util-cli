@@ -6,6 +6,7 @@ import 'package:opentool_daemon/opentool_daemon_client.dart';
 import 'package:opentool_dart/opentool_dart.dart';
 import 'command.dart';
 import 'util/logger.dart';
+import 'util/sudo_helper.dart';
 
 class ToolCommandName {
   static const String list = 'ls';
@@ -21,8 +22,11 @@ class ToolCommandName {
 
 class ToolCommand implements Command {
   DaemonClient daemonClient;
+  final SudoHelper _sudoHelper;
+  String? _cachedDaemonApiKey;
 
-  ToolCommand(this.daemonClient);
+  ToolCommand(this.daemonClient, {SudoHelper? sudoHelper})
+    : _sudoHelper = sudoHelper ?? SudoHelper();
 
   @override
   String get name => "${CommandName.tool}";
@@ -140,27 +144,143 @@ class ToolCommand implements Command {
 
   /// opentool tool ls [--all]
   Future<void> _handleList(ArgResults results) async {
-    String? all = results['all'] as String?;
-    List<ToolDto> toolDtoList = await daemonClient.listTool(all);
+    final String? all = results['all'] as String?;
+    final includeApiKeys = _isTruthy(results['withApiKeys'] as String?);
 
-    String title = "id\talias\tstatus\thost\tport";
-    String separator = "===================================";
-    List<String> lineList = [];
+    if (includeApiKeys) {
+      final hasSudo = await _ensureSudoAccess();
+      if (!hasSudo) return;
+      final daemonApiKey = await _resolveDaemonApiKey();
+      if (daemonApiKey == null) return;
+      final tools = await daemonClient.listToolWithApiKeys(
+        all,
+        daemonApiKey: daemonApiKey,
+      );
+      const title = 'id\talias\tstatus\thost\tport\tapiKey';
+      const separator =
+          '============================================================';
+      final lineList = tools
+          .map(
+            (toolDto) =>
+                '${toolDto.id}\t${toolDto.alias}\t${toolDto.status}\t${toolDto.host}\t${toolDto.port}\t${toolDto.apiKey}',
+          )
+          .toList();
+      final multiline = lineList.join('\n');
+      stdout.writeln('$title\n$separator\n$multiline');
+      logger.log(
+        LogModule.tool,
+        'listWithApiKeys.result',
+        detail: 'count: ${tools.length}',
+      );
+      return;
+    }
 
-    toolDtoList.forEach((toolDto) {
-      String line =
-          "${toolDto.id}\t${toolDto.alias}\t${toolDto.status}\t${toolDto.host}\t${toolDto.port}";
-      lineList.add(line);
-    });
+    final toolDtoList = await daemonClient.listTool(all);
 
-    String multiline = lineList.join('\n');
+    const title = 'id\talias\tstatus\thost\tport';
+    const separator = '===================================';
+    final lineList = toolDtoList
+        .map(
+          (toolDto) =>
+              '${toolDto.id}\t${toolDto.alias}\t${toolDto.status}\t${toolDto.host}\t${toolDto.port}',
+        )
+        .toList();
+    final multiline = lineList.join('\n');
 
-    stdout.writeln("$title\n$separator\n$multiline");
+    stdout.writeln('$title\n$separator\n$multiline');
     logger.log(
       LogModule.tool,
       'list.result',
       detail: 'count: ${toolDtoList.length}',
     );
+  }
+
+  bool _isTruthy(String? value) {
+    if (value == null) return false;
+    final normalized = value.trim().toLowerCase();
+    return normalized == '1' ||
+        normalized == 'true' ||
+        normalized == 'yes' ||
+        normalized == 'y';
+  }
+
+  Future<String?> _resolveDaemonApiKey() async {
+    if (_cachedDaemonApiKey != null) return _cachedDaemonApiKey;
+    try {
+      final listToken = await _issueSudoToken();
+      if (listToken == null) return null;
+      final existingKeys = await daemonClient.listApiKeys(sudoToken: listToken);
+      if (existingKeys.isNotEmpty) {
+        _cachedDaemonApiKey = existingKeys.first.apiKey;
+        return _cachedDaemonApiKey;
+      }
+      final createToken = await _issueSudoToken();
+      if (createToken == null) return null;
+      final created = await daemonClient.createApiKey(
+        sudoToken: createToken,
+        name: 'opentool-cli',
+      );
+      _cachedDaemonApiKey = created.apiKey;
+      return _cachedDaemonApiKey;
+    } catch (error) {
+      stderr.writeln('Failed to resolve daemon API key: $error');
+      logger.log(
+        LogModule.tool,
+        'daemonApiKey.resolve.error',
+        detail: error.toString(),
+        level: Level.SEVERE,
+      );
+      return null;
+    }
+  }
+
+  Future<bool> _ensureSudoAccess() async {
+    try {
+      await _sudoHelper.ensureSudoPrivileges();
+      return true;
+    } on SudoRequiredException catch (error) {
+      stderr.writeln('❌ ${error.message}');
+      stderr.writeln('Please re-run this command with sudo privileges.');
+      logger.log(
+        LogModule.tool,
+        'sudo.missing',
+        detail: error.message,
+        level: Level.WARNING,
+      );
+    } catch (error) {
+      stderr.writeln('Failed to verify sudo privileges: $error');
+      logger.log(
+        LogModule.tool,
+        'sudo.verify.error',
+        detail: error.toString(),
+        level: Level.SEVERE,
+      );
+    }
+    return false;
+  }
+
+  Future<String?> _issueSudoToken() async {
+    try {
+      return await _sudoHelper.issueToken();
+    } on SudoRequiredException catch (error) {
+      stderr.writeln('❌ ${error.message}');
+      stderr.writeln('Please re-run this command with sudo privileges.');
+      logger.log(
+        LogModule.tool,
+        'sudo.missing',
+        detail: error.message,
+        level: Level.WARNING,
+      );
+    } catch (error) {
+      stderr.writeln('Failed to acquire sudo token: $error');
+      logger.log(
+        LogModule.tool,
+        'sudo.token.error',
+        detail: error.toString(),
+        level: Level.SEVERE,
+      );
+    }
+    return null;
   }
 
   /// opentool tool run <server_id> [--hostType=<hostType>]
@@ -437,6 +557,13 @@ const _toolCommandSpecs = [
       defaultValue: '0',
       description: 'Show all tools including stopped ones.',
       example: '--all 1',
+    ),
+    CommandArgumentSpec(
+      name: 'withApiKeys',
+      required: false,
+      defaultValue: '0',
+      description: 'Include daemon-issued API keys in the output.',
+      example: '--withApiKeys 1',
     ),
   ]),
   SubCommandSpec(ToolCommandName.run, 'Start a tool instance from a server', [

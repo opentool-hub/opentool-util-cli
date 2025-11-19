@@ -11,6 +11,7 @@ A command-line interface (CLI) to access the OpenTool Daemon Server for managing
 * Manage local OpenTool Servers, including listing, renaming, and removing
 * Operate OpenTool Servers, including calling and stopping
 * Retrieve OpenTool JSON description files and save them to the current directory
+* Issue and revoke daemon API keys (sudo protected)
 
 ---
 
@@ -45,6 +46,11 @@ opentool --version                 # fetch daemon version (JSON)
 opentool login hub.example/user    # interactive login (password prompt)
 opentool whoami                    # print current authenticated user
 opentool logout                    # revoke stored session
+
+# requires sudo privileges
+sudo opentool apikey create --name ci-runner   # create daemon API key
+sudo opentool apikey ls                        # list API keys with metadata
+sudo opentool apikey rm <apiKey>               # delete specific API key
 ```
 
 ### Server lifecycle (`opentool server <subcommand>`)
@@ -64,14 +70,14 @@ Append `--help` after any subcommand for argument details.
 
 | Action                      | Command                                                                         |
 |-----------------------------|---------------------------------------------------------------------------------|
-| List tool instances         | `opentool tool ls --all 1`                                                      |
+| List tool instances         | `opentool tool ls --all 1` · `sudo opentool tool ls --withApiKeys 1`            |
 | Run a server as tool        | `opentool tool run <serverId> --hostType 127.0.0.1`                             |
 | Start / stop                | `opentool tool start <toolId>` · `opentool tool stop <toolId>`                  |
 | Call                        | `opentool tool call <toolId> --function add --arguments '{"a":1,"b":2}'`        |
 | Stream call                 | `opentool tool streamCall <toolId> --function add`                              |
 | Load opentool JSON / rename | `opentool tool load <toolId>` · `opentool tool alias <toolId> --alias calc-dev` |
 
-These commands stream daemon stdout/stderr so you can observe progress live.
+Add `--withApiKeys 1` (requires sudo) to display the daemon-issued API key for each tool. The CLI acquires/manages the daemon API key automatically—no manual token handling needed. These commands stream daemon stdout/stderr so you can observe progress live.
 
 ### Shortcuts
 
