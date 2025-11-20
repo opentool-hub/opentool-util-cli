@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:args/args.dart';
 import 'package:logging/logging.dart';
+import 'package:opentool_cli/src/util/shell_prompt.dart';
 import 'package:opentool_daemon/opentool_daemon_client.dart';
 import 'command.dart';
 import 'util/path_util.dart';
@@ -221,13 +222,15 @@ class ServerCommand implements Command {
           printBanner('start');
         },
         onData: (CommandOutputDto dataMessage) {
+          final prompt = ShellPrompt(colored: true);
           final script = dataMessage.script;
           final output = dataMessage.output;
           if (script.isNotEmpty) {
-            stdout.writeln("Execute - $script");
+
+            stdout.writeln("${prompt.build()}$script");
           }
           if (output.isNotEmpty) {
-            stdout.writeln("Output - $output");
+            stdout.writeln("$output");
           }
         },
         onDone: (EventMessageDto doneMessage) {
