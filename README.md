@@ -40,6 +40,8 @@ build\opentool.exe --help
 
 Use these without specifying `server` or `tool` to access daemon-level workflows.
 
+> **Heads-up**: `login`, `whoami`, and `logout` depend on the hosted registry service, which is not yet available. These commands currently return errors until the cloud backend ships.
+
 ```bash
 opentool --help                    # show global help
 opentool --version                 # fetch daemon version (JSON)
@@ -65,6 +67,8 @@ sudo opentool apikey rm <apiKey>               # delete specific API key
 | Update alias                 | `opentool server alias <serverId> <alias>`                                                         |
 
 Append `--help` after any subcommand for argument details.
+
+> **Note**: `server pull` and `server push` also require the upcoming cloud registry backend and are temporarily unavailable.
 
 ### Tool operations (`opentool tool <subcommand>`)
 

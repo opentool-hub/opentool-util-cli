@@ -38,6 +38,8 @@ build\opentool.exe --help
 
 无需 `server`/`tool` 前缀即可使用的守护进程级别操作：
 
+> **提示**：`login`、`whoami`、`logout` 依赖云端 Registry，目前尚未开放，因此暂时不可用。
+
 ```bash
 opentool --help                    # 显示全局帮助
 opentool --version                 # 输出守护进程版本（JSON）
@@ -63,6 +65,8 @@ sudo opentool apikey rm <apiKey>               # 删除指定的 API Key
 | 修改别名                | `opentool server alias <serverId> <alias>`                                                         |
 
 所有子命令都可追加 `--help` 查看完整参数说明。
+
+> **注意**：`server pull` 与 `server push` 同样需要云端 Registry 支持，在服务上线前暂时无法使用。
 
 ### Tool 操作（`opentool tool <子命令>`）
 

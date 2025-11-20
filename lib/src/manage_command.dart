@@ -58,8 +58,10 @@ class ManageCommand implements Command {
 
   @override
   Future<void> run(ArgResults results) async {
-    final args = results.arguments;
+    await runRaw(results.arguments);
+  }
 
+  Future<void> runRaw(List<String> args) async {
     if (args.isEmpty ||
         args.contains(ManageCommandName.help) ||
         args.contains(ManageCommandName.helpShort)) {
