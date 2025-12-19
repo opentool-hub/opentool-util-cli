@@ -5,6 +5,16 @@ import 'package:opentool_cli/opentool_cli.dart';
 
 void main() {
   group('CommandRegistry', () {
+    test('does not dispatch when top-level help requested', () async {
+      final registry = CommandRegistry();
+      final command = _RecordingCommand();
+      registry.register(command);
+
+      await registry.run(['--help']);
+
+      expect(command.invocationCount, 0);
+    });
+
     test('dispatches to registered command with parsed arguments', () async {
       final registry = CommandRegistry();
       final command = _RecordingCommand();

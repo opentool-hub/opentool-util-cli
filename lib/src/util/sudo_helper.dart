@@ -1,10 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
-
 import 'package:logging/logging.dart';
 import 'package:opentool_daemon/opentool_daemon_client.dart';
-import 'package:opentool_dart/opentool_dart.dart';
-
+import 'package:opentool_daemon/opentool_daemon_utils.dart'
+    hide logger, LogModule;
 import 'logger.dart';
 
 typedef _CommandRunner =

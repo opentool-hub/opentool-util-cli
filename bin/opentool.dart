@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:opentool_cli/opentool_cli.dart';
 import 'package:opentool_daemon/opentool_daemon_client.dart';
-import 'package:opentool_dart/opentool_dart.dart';
+import 'package:opentool_dart/opentool_client.dart';
 
 Future<void> main(List<String> args) async {
   String host = config.server?.host ?? HostType.LOCALHOST;

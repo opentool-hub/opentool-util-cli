@@ -4,10 +4,7 @@ class ShellPrompt {
   final bool colored;
   final Directory? directoryOverride;
 
-  ShellPrompt({
-    this.colored = false,
-    this.directoryOverride,
-  });
+  ShellPrompt({this.colored = false, this.directoryOverride});
 
   /// Build full prompt, e.g:
   /// [12:30:11] foo@hostname:/home/foo $

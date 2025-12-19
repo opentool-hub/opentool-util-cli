@@ -16,8 +16,7 @@ class PathUtil {
       return p.normalize(expandedInput);
     }
 
-    final resolved =
-        p.normalize(p.absolute(p.join(baseDir, expandedInput)));
+    final resolved = p.normalize(p.absolute(p.join(baseDir, expandedInput)));
     return resolved;
   }
 

@@ -1,9 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:args/args.dart';
+import 'package:dio/dio.dart';
 import 'package:logging/logging.dart';
 import 'package:opentool_daemon/opentool_daemon_client.dart';
-import 'package:opentool_dart/opentool_dart.dart';
+import 'package:opentool_daemon/opentool_daemon_utils.dart'
+    hide LogModule, logger, SudoRequiredException;
+import 'package:opentool_dart/opentool_client.dart';
 import 'command.dart';
 import 'util/logger.dart';
 import 'util/sudo_helper.dart';
@@ -75,7 +78,7 @@ class ToolCommand implements Command {
       return;
     }
     final sub = results.command;
-    if (sub == null) {
+    if (sub == null || sub['help'] == true) {
       _printUsage();
       return;
     }
@@ -283,31 +286,35 @@ class ToolCommand implements Command {
     return null;
   }
 
-  /// opentool tool run <server_id> [--hostType=<hostType>]
+  /// opentool tool run <server_id|name[:tag]> [--hostType=<hostType>]
   Future<void> _handleRun(ArgResults results) async {
-    String? serverId = results.rest.isNotEmpty ? results.rest.first : null;
-    if (serverId == null) {
+    String? serverArg = results.rest.isNotEmpty ? results.rest.first : null;
+    if (serverArg == null) {
       stdout.writeln("❌ Missing <serverId>");
       stdout.writeln(
-        "Usage: ${CommandName.opentool} ${CommandName.tool} ${ToolCommandName.run} <serverId> [--hostType=<hostType>]",
+        "Usage: ${CommandName.opentool} ${CommandName.tool} ${ToolCommandName.run} <serverId|name[:tag]> [--hostType=<hostType>]",
       );
       return;
     }
     String? hostType = results['hostType'] as String?;
-    void reportError(Object error, StackTrace stackTrace) {
+    void reportError(Object error, StackTrace stackTrace, {String? resolvedId}) {
       final message = _formatSseError(error);
       stderr.writeln('Run failed: $message');
       logger.log(
         LogModule.tool,
         'run.error',
-        detail: 'serverId: $serverId error: $message',
+        detail:
+            'serverArg: $serverArg serverId: ${resolvedId ?? ''} error: $message',
         level: Level.SEVERE,
       );
     }
 
     try {
+      final resolvedServerId = await _resolveServerId(serverArg);
+      if (resolvedServerId == null) return;
+
       final CommandResultDto result = await daemonClient.runServer(
-        serverId,
+        resolvedServerId,
         hostType ?? HostType.ANY,
         timeoutSeconds: 5,
       );
@@ -331,8 +338,34 @@ class ToolCommand implements Command {
     logger.log(
       LogModule.tool,
       'run.request',
-      detail: 'serverId: $serverId hostType: ${hostType ?? HostType.ANY}',
+      detail: 'serverArg: $serverArg hostType: ${hostType ?? HostType.ANY}',
     );
+  }
+
+  Future<String?> _resolveServerId(String arg) async {
+    final servers = await daemonClient.listServer();
+
+    // Direct match by id.
+    final direct = servers.where((s) => s.id == arg);
+    if (direct.isNotEmpty) return direct.first.id;
+
+    // Match by name[:tag], default tag=latest.
+    final parts = arg.split(':');
+    final name = parts.first;
+    final tag = parts.length > 1 && parts.last.isNotEmpty ? parts.last : NULL_TAG;
+    final match = servers.where((s) => s.name == name && s.tag == tag);
+    if (match.isNotEmpty) return match.first.id;
+
+    stderr.writeln(
+      '❌ No server found for "$arg". Use "opentool server ls" to list available servers.',
+    );
+    logger.log(
+      LogModule.tool,
+      'run.resolve.miss',
+      detail: 'arg: $arg',
+      level: Level.WARNING,
+    );
+    return null;
   }
 
   /// opentool tool start <tool_id>
@@ -435,7 +468,19 @@ class ToolCommand implements Command {
       name: name,
       arguments: arguments,
     );
-    ToolReturn toolReturn = await daemonClient.callTool(toolId, functionCall);
+    ToolReturn toolReturn;
+    try {
+      toolReturn = await daemonClient.callTool(toolId, functionCall);
+    } on DioException catch (error) {
+      _printDioError('Call failed', error);
+      exitCode = 1;
+      return;
+    } catch (error) {
+      stderr.writeln('Call failed: $error');
+      exitCode = 1;
+      return;
+    }
+
     stdout.writeln("${toolReturn.toJson()}");
     logger.log(
       LogModule.tool,
@@ -454,7 +499,8 @@ class ToolCommand implements Command {
       );
       return;
     }
-    String id = results['callId'] as String;
+    String? id = results['callId'] as String?;
+    id ??= uniqueId();
     String name = results['function'] as String;
     String? argumentsString = results['arguments'] as String?;
     argumentsString ??= "{}";
@@ -487,8 +533,14 @@ class ToolCommand implements Command {
       );
     } on SseRequestException catch (error, stackTrace) {
       reportError(error, stackTrace);
+      exitCode = 1;
     } catch (error, stackTrace) {
-      reportError(error, stackTrace);
+      if (error is DioException) {
+        _printDioError('Stream call failed', error);
+      } else {
+        reportError(error, stackTrace);
+      }
+      exitCode = 1;
     }
     logger.log(
       LogModule.tool,
@@ -546,6 +598,19 @@ class ToolCommand implements Command {
       return 'HTTP ${error.statusCode} $body';
     }
     return error.toString();
+  }
+
+  void _printDioError(String label, DioException error) {
+    final status = error.response?.statusCode;
+    final body = error.response?.data;
+    final bodyText = body == null ? '<no body>' : body.toString();
+    stderr.writeln('$label: HTTP ${status ?? "?"} $bodyText');
+    logger.log(
+      LogModule.tool,
+      'dio.error',
+      detail: '$label status: $status body: $bodyText',
+      level: Level.SEVERE,
+    );
   }
 }
 

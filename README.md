@@ -70,12 +70,18 @@ Append `--help` after any subcommand for argument details.
 
 > **Note**: `server pull` and `server push` also require the upcoming cloud registry backend and are temporarily unavailable.
 
+**Build / import / export bundle format**
+- Place `Opentoolfile` in the same directory you pass to `--opentoolfile`; no recursive search is performed.
+- Builds create a single `.ots` under `~/.opentool/servers/` (e.g., `~/.opentool/servers/my-server-<id>.ots`), not a nested `{repo}/{name}/{tag}` folder.
+- The `.ots` contains `build/` output plus `Opentoolfile.json`; there is no separate `metadata.json`.
+- `server export` writes a `.ots` file (not `.otpkg`); `server import` expects the same layout.
+
 ### Tool operations (`opentool tool <subcommand>`)
 
 | Action                      | Command                                                                         |
 |-----------------------------|---------------------------------------------------------------------------------|
 | List tool instances         | `opentool tool ls --all 1` · `sudo opentool tool ls --withApiKeys 1`            |
-| Run a server as tool        | `opentool tool run <serverId> --hostType 127.0.0.1`                             |
+| Run a server as tool        | `opentool tool run <serverId\|name[:tag]> --hostType 127.0.0.1`                 |
 | Start / stop                | `opentool tool start <toolId>` · `opentool tool stop <toolId>`                  |
 | Call                        | `opentool tool call <toolId> --function add --arguments '{"a":1,"b":2}'`        |
 | Stream call                 | `opentool tool streamCall <toolId> --function add`                              |
@@ -89,7 +95,7 @@ Add `--withApiKeys 1` (requires sudo) to display the daemon-issued API key for e
 |---------------------------------------------------------|--------------------------------------------------------------------------------------------|
 | `opentool servers`                                      | `opentool server ls`                                                                       |
 | `opentool rms <serverId>`                               | `opentool server rm <serverId>`                                                            |
-| `opentool run <serverId> [-h 127.0.0.1]`                | `opentool tool run <serverId> --hostType 127.0.0.1`                                        |
+| `opentool run <serverId\|name[:tag]> [-h 127.0.0.1]`    | `opentool tool run <serverId\|name[:tag]> --hostType 127.0.0.1`                            |
 | `opentool ps [-a]` (`-a` ⇒ `--all 1`)                   | `opentool tool ls --all 1`                                                                 |
 | `opentool stop <toolId>`                                | `opentool tool stop <toolId>`                                                              |
 | `opentool rm <toolId>`                                  | `opentool tool rm <toolId>`                                                                |

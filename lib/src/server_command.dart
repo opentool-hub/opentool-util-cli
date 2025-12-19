@@ -226,7 +226,6 @@ class ServerCommand implements Command {
           final script = dataMessage.script;
           final output = dataMessage.output;
           if (script.isNotEmpty) {
-
             stdout.writeln("${prompt.build()}$script");
           }
           if (output.isNotEmpty) {
@@ -276,6 +275,7 @@ class ServerCommand implements Command {
       return;
     }
     await daemonClient.deleteServer(serverId);
+    stdout.writeln('Removed server: $serverId');
     logger.log(
       LogModule.server,
       'remove.success',
@@ -286,7 +286,7 @@ class ServerCommand implements Command {
   /// opentool server tag <server_id> <tag>
   Future<void> _handleTag(ArgResults results) async {
     String? serverId = results.rest.isNotEmpty ? results.rest[0] : null;
-    String? tag = results.rest.isNotEmpty ? results.rest[1] : null;
+    String? tag = results.rest.length > 1 ? results.rest[1] : null;
     if (serverId == null || tag == null) {
       stdout.writeln("❌ Missing <serverId> or <tag>");
       stdout.writeln(
@@ -295,6 +295,7 @@ class ServerCommand implements Command {
       return;
     }
     await daemonClient.tagServer(serverId, tag);
+    stdout.writeln('Tagged server $serverId with tag: $tag');
     logger.log(
       LogModule.server,
       'tag.success',
@@ -472,7 +473,7 @@ class ServerCommand implements Command {
   /// opentool server alias <server_id> <alias>
   Future<void> _handleAlias(ArgResults results) async {
     String? serverId = results.rest.isNotEmpty ? results.rest[0] : null;
-    String? newAlias = results.rest.isNotEmpty ? results.rest[1] : null;
+    String? newAlias = results.rest.length > 1 ? results.rest[1] : null;
     if (serverId == null || newAlias == null) {
       stdout.writeln("❌ Missing <serverId> or <alias>");
       stdout.writeln(
@@ -519,6 +520,29 @@ const _serverCommandSpecs = [
       defaultValue: 'latest',
       description: 'Server tag.',
       example: '--tag 1.0.0',
+    ),
+  ]),
+  SubCommandSpec(ServerCommandName.remove, 'Remove an OpenTool Server', [
+    CommandArgumentSpec(
+      name: 'serverId',
+      required: true,
+      isPositional: true,
+      description: 'Server ID to remove.',
+    ),
+  ]),
+  SubCommandSpec(ServerCommandName.tag, 'Set tag for an OpenTool Server', [
+    CommandArgumentSpec(
+      name: 'serverId',
+      required: true,
+      isPositional: true,
+      description: 'Server ID to tag.',
+    ),
+    CommandArgumentSpec(
+      name: 'tag',
+      required: true,
+      isPositional: true,
+      description: 'New tag.',
+      example: '1.0.0',
     ),
   ]),
   SubCommandSpec(ServerCommandName.pull, 'Pull OpenTool Server from registry', [

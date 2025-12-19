@@ -68,12 +68,18 @@ sudo opentool apikey rm <apiKey>               # 删除指定的 API Key
 
 > **注意**：`server pull` 与 `server push` 同样需要云端 Registry 支持，在服务上线前暂时无法使用。
 
+**构建 / 导入 / 导出包格式说明**
+- `--opentoolfile` 只会在同级目录查找 `Opentoolfile`，不会递归向下搜索。
+- 构建会在 `~/.opentool/servers/` 下生成单个 `.ots`（如 `~/.opentool/servers/my-server-<id>.ots`），不会创建 `{repo}/{name}/{tag}` 级联目录。
+- `.ots` 解压后只有 `build/` 与 `Opentoolfile.json`，不会生成额外的 `metadata.json`。
+- `server export` 输出 `.ots`（而非 `.otpkg`），`server import` 也按同样结构读取。
+
 ### Tool 操作（`opentool tool <子命令>`）
 
 | 操作                     | 命令                                                                              |
 |------------------------|---------------------------------------------------------------------------------|
 | 查看 Tool 实例             | `opentool tool ls --all 1` · `sudo opentool tool ls --withApiKeys 1`            |
-| 直接运行 Server            | `opentool tool run <serverId> --hostType 127.0.0.1`                             |
+| 直接运行 Server            | `opentool tool run <serverId\|name[:tag]> --hostType 127.0.0.1`                 |
 | 启动 / 停止                | `opentool tool start <toolId>` · `opentool tool stop <toolId>`                  |
 | 调用函数                   | `opentool tool call <toolId> --function add --arguments '{"a":1,"b":2}'`        |
 | 流式调用                   | `opentool tool streamCall <toolId> --function add`                              |
@@ -87,7 +93,7 @@ sudo opentool apikey rm <apiKey>               # 删除指定的 API Key
 |---------------------------------------------------------|--------------------------------------------------------------------------------------------|
 | `opentool servers`                                      | `opentool server ls`                                                                       |
 | `opentool rms <serverId>`                               | `opentool server rm <serverId>`                                                            |
-| `opentool run <serverId> [-h 127.0.0.1]`                | `opentool tool run <serverId> --hostType 127.0.0.1`                                        |
+| `opentool run <serverId\|name[:tag]> [-h 127.0.0.1]`    | `opentool tool run <serverId\|name[:tag]> --hostType 127.0.0.1`                            |
 | `opentool ps [-a]`（`-a` ⇒ `--all 1`）                    | `opentool tool ls --all 1`                                                                 |
 | `opentool stop <toolId>`                                | `opentool tool stop <toolId>`                                                              |
 | `opentool rm <toolId>`                                  | `opentool tool rm <toolId>`                                                                |

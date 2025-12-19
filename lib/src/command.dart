@@ -24,6 +24,7 @@ class CommandRegistry {
 
   Future<void> run(List<String> args) async {
     final parser = ArgParser();
+    parser.addFlag('help', abbr: 'h', negatable: false, help: 'Show this help');
 
     for (final cmd in _commands.values) {
       final subParser = ArgParser();
@@ -31,7 +32,19 @@ class CommandRegistry {
       parser.addCommand(cmd.name, subParser);
     }
 
-    final results = parser.parse(args);
+    ArgResults results;
+    try {
+      results = parser.parse(args);
+    } on FormatException catch (error) {
+      stderr.writeln('Invalid arguments: ${error.message}');
+      _printHelp(parser);
+      return;
+    }
+
+    if (results['help'] == true) {
+      _printHelp(parser);
+      return;
+    }
 
     final commandName = results.command?.name;
     if (commandName == null) {
