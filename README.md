@@ -63,7 +63,7 @@ sudo opentool apikey rm <apiKey>               # delete specific API key
 | Build from `Opentoolfile`    | `opentool server build --opentoolfile ./Opentoolfile --name my-server --tag 0.1.0`                 |
 | Remove or retag              | `opentool server rm <serverId>` · `opentool server tag <serverId> <tag>`                           |
 | Pull / push registry servers | `opentool server pull repo/name[:tag]` · `opentool server push <serverId>`                         |
-| Export / import bundles      | `opentool server export <serverId> --output ./dist` · `opentool server import --file ./server.ots` |
+| Export / import bundles      | `opentool server export <serverId\|name[:tag]> --output ./dist` · `opentool server import --file ./server.ots` |
 | Update alias                 | `opentool server alias <serverId> <alias>`                                                         |
 
 Append `--help` after any subcommand for argument details.
@@ -81,13 +81,15 @@ Append `--help` after any subcommand for argument details.
 | Action                      | Command                                                                         |
 |-----------------------------|---------------------------------------------------------------------------------|
 | List tool instances         | `opentool tool ls --all 1` · `sudo opentool tool ls --withApiKeys 1`            |
-| Run a server as tool        | `opentool tool run <serverId\|name[:tag]> --hostType 127.0.0.1`                 |
+| Run a server as tool        | `opentool tool run <serverId\|name[:tag]> --hostType 127.0.0.1 --args '["--foo bar"]'` |
 | Start / stop                | `opentool tool start <toolId>` · `opentool tool stop <toolId>`                  |
 | Call                        | `opentool tool call <toolId> --function add --arguments '{"a":1,"b":2}'`        |
 | Stream call                 | `opentool tool streamCall <toolId> --function add`                              |
 | Load opentool JSON / rename | `opentool tool load <toolId>` · `opentool tool alias <toolId> --alias calc-dev` |
 
 Add `--withApiKeys 1` (requires sudo) to display the daemon-issued API key for each tool. The CLI acquires/manages the daemon API key automatically—no manual token handling needed. These commands stream daemon stdout/stderr so you can observe progress live.
+
+`--args` is a JSON array appended after the Opentoolfile `CMD`. It must not include `--opentoolServerTag`, `--opentoolServerHost`, `--opentoolServerPort`, or `--opentoolServerApiKeys` because the daemon injects them.
 
 ### Shortcuts
 
@@ -102,5 +104,7 @@ Add `--withApiKeys 1` (requires sudo) to display the daemon-issued API key for e
 | `opentool build -t my-server[:tag] [-f ./Opentoolfile]` | `opentool server build --opentoolfile ./Opentoolfile --name my-server --tag <tag\|latest>` |
 | `opentool pull repo/name[:tag]`                         | `opentool server pull repo/name[:tag]`                                                     |
 | `opentool push <serverId>`                              | `opentool server push <serverId>`                                                          |
+| `opentool export <serverId\|name[:tag]> [--output ./dist]` | `opentool server export <serverId\|name[:tag]> --output ./dist`                              |
+| `opentool import <file>`                                | `opentool server import --file <file>`                                                     |
 
 They expand internally to the full commands above.

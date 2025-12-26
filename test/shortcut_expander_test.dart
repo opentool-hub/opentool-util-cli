@@ -99,5 +99,35 @@ void main() {
         equals([CommandName.server, ServerCommandName.push, 'srv-1']),
       );
     });
+
+    test('export alias routes to server export', () {
+      expect(
+        ShortcutExpander.expand([
+          'export',
+          'srv-1',
+          '--output',
+          './dist',
+        ]),
+        equals([
+          CommandName.server,
+          ServerCommandName.export,
+          'srv-1',
+          '--output',
+          './dist',
+        ]),
+      );
+    });
+
+    test('import alias maps file to --file', () {
+      expect(
+        ShortcutExpander.expand(['import', './native.ots']),
+        equals([
+          CommandName.server,
+          ServerCommandName.import,
+          '--file',
+          './native.ots',
+        ]),
+      );
+    });
   });
 }

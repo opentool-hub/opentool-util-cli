@@ -286,17 +286,57 @@ class ToolCommand implements Command {
     return null;
   }
 
-  /// opentool tool run <server_id|name[:tag]> [--hostType=<hostType>]
+  /// opentool tool run <server_id|name[:tag]> [--hostType=<hostType>] [--args <json>]
   Future<void> _handleRun(ArgResults results) async {
     String? serverArg = results.rest.isNotEmpty ? results.rest.first : null;
     if (serverArg == null) {
       stdout.writeln("❌ Missing <serverId>");
       stdout.writeln(
-        "Usage: ${CommandName.opentool} ${CommandName.tool} ${ToolCommandName.run} <serverId|name[:tag]> [--hostType=<hostType>]",
+        "Usage: ${CommandName.opentool} ${CommandName.tool} ${ToolCommandName.run} <serverId|name[:tag]> [--hostType=<hostType>] [--args <json>]",
       );
       return;
     }
     String? hostType = results['hostType'] as String?;
+    List<String>? extraCmds;
+    final rawArgs = results['args'] as String?;
+    if (rawArgs != null && rawArgs.trim().isNotEmpty) {
+      try {
+        final decoded = jsonDecode(rawArgs);
+        if (decoded is! List) {
+          stdout.writeln('❌ Invalid --args: must be a JSON array of strings.');
+          return;
+        }
+        final parsed = <String>[];
+        for (final entry in decoded) {
+          if (entry is! String) {
+            stdout.writeln(
+              '❌ Invalid --args: must be a JSON array of strings.',
+            );
+            return;
+          }
+          final trimmed = entry.trim();
+          if (trimmed.isEmpty) {
+            stdout.writeln('❌ Invalid --args: empty values are not allowed.');
+            return;
+          }
+          parsed.add(entry);
+        }
+        if (parsed.isNotEmpty) {
+          extraCmds = parsed;
+        }
+      } on FormatException {
+        stdout.writeln('❌ Invalid --args: must be valid JSON.');
+        return;
+      }
+    }
+    if (extraCmds != null && extraCmds.any(_containsReservedCliArgument)) {
+      stdout.writeln(
+        '❌ Invalid --args: cannot include reserved runtime arguments: '
+        '--$CLI_ARGUMENT_TAG, --$CLI_ARGUMENT_HOST, '
+        '--$CLI_ARGUMENT_PORT, --$CLI_ARGUMENT_APIKEYS.',
+      );
+      return;
+    }
     void reportError(Object error, StackTrace stackTrace, {String? resolvedId}) {
       final message = _formatSseError(error);
       stderr.writeln('Run failed: $message');
@@ -317,6 +357,7 @@ class ToolCommand implements Command {
         resolvedServerId,
         hostType ?? HostType.ANY,
         timeoutSeconds: 5,
+        extraCmds: extraCmds,
       );
       final output = result.output?.trim();
       if (output != null && output.isNotEmpty) {
@@ -600,6 +641,19 @@ class ToolCommand implements Command {
     return error.toString();
   }
 
+  bool _containsReservedCliArgument(String arg) {
+    const reserved = [
+      CLI_ARGUMENT_TAG,
+      CLI_ARGUMENT_HOST,
+      CLI_ARGUMENT_PORT,
+      CLI_ARGUMENT_APIKEYS,
+    ];
+    for (final name in reserved) {
+      if (arg.contains('--$name')) return true;
+    }
+    return false;
+  }
+
   void _printDioError(String label, DioException error) {
     final status = error.response?.statusCode;
     final body = error.response?.data;
@@ -645,6 +699,13 @@ const _toolCommandSpecs = [
       description:
           'Server Host Type, 0.0.0.0 for any, 127.0.0.1 for localhost.',
       example: '--hostType 127.0.0.1',
+    ),
+    CommandArgumentSpec(
+      name: 'args',
+      required: false,
+      description:
+          'JSON array appended after the Opentoolfile CMD (no reserved runtime args).',
+      example: '--args \'["--foo bar", "--baz qux"]\'',
     ),
   ]),
   SubCommandSpec(ToolCommandName.start, 'Start a tool instance', [

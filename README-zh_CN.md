@@ -61,7 +61,7 @@ sudo opentool apikey rm <apiKey>               # 删除指定的 API Key
 | 从 `Opentoolfile` 构建 | `opentool server build --opentoolfile ./Opentoolfile --name my-server --tag 0.1.0`                 |
 | 删除或重新打 tag          | `opentool server rm <serverId>` · `opentool server tag <serverId> <tag>`                           |
 | 拉取 / 推送 Server      | `opentool server pull repo/name[:tag]` · `opentool server push <serverId>`                         |
-| 导出 / 导入包            | `opentool server export <serverId> --output ./dist` · `opentool server import --file ./server.ots` |
+| 导出 / 导入包            | `opentool server export <serverId\|name[:tag]> --output ./dist` · `opentool server import --file ./server.ots` |
 | 修改别名                | `opentool server alias <serverId> <alias>`                                                         |
 
 所有子命令都可追加 `--help` 查看完整参数说明。
@@ -79,13 +79,15 @@ sudo opentool apikey rm <apiKey>               # 删除指定的 API Key
 | 操作                     | 命令                                                                              |
 |------------------------|---------------------------------------------------------------------------------|
 | 查看 Tool 实例             | `opentool tool ls --all 1` · `sudo opentool tool ls --withApiKeys 1`            |
-| 直接运行 Server            | `opentool tool run <serverId\|name[:tag]> --hostType 127.0.0.1`                 |
+| 直接运行 Server            | `opentool tool run <serverId\|name[:tag]> --hostType 127.0.0.1 --args '["--foo bar"]'` |
 | 启动 / 停止                | `opentool tool start <toolId>` · `opentool tool stop <toolId>`                  |
 | 调用函数                   | `opentool tool call <toolId> --function add --arguments '{"a":1,"b":2}'`        |
 | 流式调用                   | `opentool tool streamCall <toolId> --function add`                              |
 | 读取 opentool JSON / 重命名 | `opentool tool load <toolId>` · `opentool tool alias <toolId> --alias calc-dev` |
 
 若需同时查看 Tool 对应的 API Key，追加 `--withApiKeys 1` 并以 sudo 运行即可。CLI 会自动处理守护进程 API Key 的创建与复用，无需手动输入。Tool 子命令会实时转发守护进程的标准输出/错误，便于在终端中观察执行过程。
+
+`--args` 为追加在 Opentoolfile `CMD` 后的 JSON 数组，不能包含 `--opentoolServerTag`、`--opentoolServerHost`、`--opentoolServerPort`、`--opentoolServerApiKeys`，这些参数由守护进程注入。
 
 ### 快捷命令
 
@@ -100,5 +102,7 @@ sudo opentool apikey rm <apiKey>               # 删除指定的 API Key
 | `opentool build -t my-server[:tag] [-f ./Opentoolfile]` | `opentool server build --opentoolfile ./Opentoolfile --name my-server --tag <tag\|latest>` |
 | `opentool pull repo/name[:tag]`                         | `opentool server pull repo/name[:tag]`                                                     |
 | `opentool push <serverId>`                              | `opentool server push <serverId>`                                                          |
+| `opentool export <serverId\|name[:tag]> [--output ./dist]` | `opentool server export <serverId\|name[:tag]> --output ./dist`                              |
+| `opentool import <file>`                                | `opentool server import --file <file>`                                                     |
 
 CLI 会在内部展开成表格右侧的完整指令。

@@ -429,27 +429,30 @@ class ServerCommand implements Command {
     }
   }
 
-  /// opentool server export <server_id> [--output <folder>]
+  /// opentool server export <server_id|name[:tag]> [--output <folder>]
   Future<void> _handleExport(ArgResults results) async {
-    String? serverId = results.rest.isNotEmpty ? results.rest.first : null;
-    if (serverId == null) {
-      stdout.writeln("❌ Missing <serverId>");
+    String? serverArg = results.rest.isNotEmpty ? results.rest.first : null;
+    if (serverArg == null) {
+      stdout.writeln("❌ Missing <serverId|name[:tag]>");
       stdout.writeln(
-        "Usage: ${CommandName.opentool} ${CommandName.server} ${ServerCommandName.export} <serverId> [--output <folder>]",
+        "Usage: ${CommandName.opentool} ${CommandName.server} ${ServerCommandName.export} <serverId|name[:tag]> [--output <folder>]",
       );
       return;
     }
     String path = results['output'] as String;
     String absPath = PathUtil.absolute(path);
+    final resolvedServerId = await _resolveServerId(serverArg);
+    if (resolvedServerId == null) return;
     ServerIdDto serverIdDto = await daemonClient.exportServer(
-      serverId,
+      resolvedServerId,
       absPath,
     );
     stdout.writeln("Export Finished - id: ${serverIdDto.id}, path: $absPath");
     logger.log(
       LogModule.server,
       'export.done',
-      detail: 'serverId: ${serverIdDto.id} path: $absPath',
+      detail:
+          'serverArg: $serverArg serverId: ${serverIdDto.id} path: $absPath',
     );
   }
 
@@ -496,6 +499,30 @@ class ServerCommand implements Command {
       'alias.success',
       detail: 'serverId: ${serverDto.id} alias: ${serverDto.alias}',
     );
+  }
+
+  Future<String?> _resolveServerId(String arg) async {
+    final servers = await daemonClient.listServer();
+
+    final direct = servers.where((s) => s.id == arg);
+    if (direct.isNotEmpty) return direct.first.id;
+
+    final parts = arg.split(':');
+    final name = parts.first;
+    final tag = parts.length > 1 && parts.last.isNotEmpty ? parts.last : NULL_TAG;
+    final match = servers.where((s) => s.name == name && s.tag == tag);
+    if (match.isNotEmpty) return match.first.id;
+
+    stderr.writeln(
+      '❌ No server found for "$arg". Use "opentool server ls" to list available servers.',
+    );
+    logger.log(
+      LogModule.server,
+      'export.resolve.miss',
+      detail: 'arg: $arg',
+      level: Level.WARNING,
+    );
+    return null;
   }
 }
 
@@ -570,7 +597,7 @@ const _serverCommandSpecs = [
         name: 'id',
         required: true,
         isPositional: true,
-        description: 'Server ID to export.',
+        description: 'Server ID or name[:tag] to export.',
       ),
       CommandArgumentSpec(
         name: 'output',
