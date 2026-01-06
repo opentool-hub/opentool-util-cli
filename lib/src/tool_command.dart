@@ -4,8 +4,7 @@ import 'package:args/args.dart';
 import 'package:dio/dio.dart';
 import 'package:logging/logging.dart';
 import 'package:opentool_daemon/opentool_daemon_client.dart';
-import 'package:opentool_daemon/opentool_daemon_utils.dart'
-    hide LogModule, logger, SudoRequiredException;
+import 'package:unique_id_dart/unique_id_dart.dart';
 import 'package:opentool_dart/opentool_client.dart';
 import 'command.dart';
 import 'util/logger.dart';
