@@ -148,6 +148,7 @@ class ToolCommand implements Command {
   Future<void> _handleList(ArgResults results) async {
     final String? all = results['all'] as String?;
     final includeApiKeys = _isTruthy(results['withApiKeys'] as String?);
+    final serverLabelById = await _resolveServerLabels();
 
     if (includeApiKeys) {
       final hasSudo = await _ensureSudoAccess();
@@ -158,13 +159,13 @@ class ToolCommand implements Command {
         all,
         daemonApiKey: daemonApiKey,
       );
-      const title = 'id\talias\tstatus\thost\tport\tapiKey';
+      const title = 'id\talias\tstatus\thost\tport\tapiKey\tserver';
       const separator =
-          '============================================================';
+          '================================================================================';
       final lineList = tools
           .map(
             (toolDto) =>
-                '${toolDto.id}\t${toolDto.alias}\t${toolDto.status}\t${toolDto.host}\t${toolDto.port}\t${toolDto.apiKey}',
+                '${toolDto.id}\t${toolDto.alias}\t${toolDto.status}\t${toolDto.host}\t${toolDto.port}\t${toolDto.apiKey}\t${_formatServerLabel(toolDto.serverId, toolDto.status, serverLabelById)}',
           )
           .toList();
       final multiline = lineList.join('\n');
@@ -179,12 +180,13 @@ class ToolCommand implements Command {
 
     final toolDtoList = await daemonClient.listTool(all);
 
-    const title = 'id\talias\tstatus\thost\tport';
-    const separator = '===================================';
+    const title = 'id\talias\tstatus\thost\tport\tserver';
+    const separator =
+        '==================================================================';
     final lineList = toolDtoList
         .map(
           (toolDto) =>
-              '${toolDto.id}\t${toolDto.alias}\t${toolDto.status}\t${toolDto.host}\t${toolDto.port}',
+              '${toolDto.id}\t${toolDto.alias}\t${toolDto.status}\t${toolDto.host}\t${toolDto.port}\t${_formatServerLabel(toolDto.serverId, toolDto.status, serverLabelById)}',
         )
         .toList();
     final multiline = lineList.join('\n');
@@ -204,6 +206,31 @@ class ToolCommand implements Command {
         normalized == 'true' ||
         normalized == 'yes' ||
         normalized == 'y';
+  }
+
+  Future<Map<String, String>> _resolveServerLabels() async {
+    try {
+      final servers = await daemonClient.listServer();
+      return {
+        for (final server in servers)
+          server.id: '${server.repo}:${server.name}:${server.tag}',
+      };
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  String _formatServerLabel(
+    String? serverId,
+    String status,
+    Map<String, String> serverLabelById,
+  ) {
+    if (serverId != null && serverLabelById.containsKey(serverId)) {
+      return serverLabelById[serverId]!;
+    }
+    return status == 'notRunning'
+        ? 'unknown:unknown:unknown'
+        : 'unresolved:unresolved:unresolved';
   }
 
   Future<String?> _resolveDaemonApiKey() async {
@@ -336,7 +363,11 @@ class ToolCommand implements Command {
       );
       return;
     }
-    void reportError(Object error, StackTrace stackTrace, {String? resolvedId}) {
+    void reportError(
+      Object error,
+      StackTrace stackTrace, {
+      String? resolvedId,
+    }) {
       final message = _formatSseError(error);
       stderr.writeln('Run failed: $message');
       logger.log(
@@ -392,7 +423,9 @@ class ToolCommand implements Command {
     // Match by name[:tag], default tag=latest.
     final parts = arg.split(':');
     final name = parts.first;
-    final tag = parts.length > 1 && parts.last.isNotEmpty ? parts.last : NULL_TAG;
+    final tag = parts.length > 1 && parts.last.isNotEmpty
+        ? parts.last
+        : NULL_TAG;
     final match = servers.where((s) => s.name == name && s.tag == tag);
     if (match.isNotEmpty) return match.first.id;
 
@@ -746,7 +779,6 @@ const _toolCommandSpecs = [
       CommandArgumentSpec(
         name: 'callId',
         required: false,
-        defaultValue: '<New Generate ID>',
         description: 'Identify the call.',
         example: '--callId <callId>',
       ),
@@ -775,7 +807,6 @@ const _toolCommandSpecs = [
     CommandArgumentSpec(
       name: 'callId',
       required: false,
-      defaultValue: '<New Generate ID>',
       description: 'Identify the call.',
       example: '--callId <callId>',
     ),
