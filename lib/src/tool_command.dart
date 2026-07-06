@@ -148,7 +148,6 @@ class ToolCommand implements Command {
   Future<void> _handleList(ArgResults results) async {
     final String? all = results['all'] as String?;
     final includeApiKeys = _isTruthy(results['withApiKeys'] as String?);
-    final serverLabelById = await _resolveServerLabels();
 
     if (includeApiKeys) {
       final hasSudo = await _ensureSudoAccess();
@@ -165,7 +164,7 @@ class ToolCommand implements Command {
       final lineList = tools
           .map(
             (toolDto) =>
-                '${toolDto.id}\t${toolDto.alias}\t${toolDto.status}\t${toolDto.host}\t${toolDto.port}\t${toolDto.apiKey}\t${_formatServerLabel(toolDto.serverId, toolDto.status, serverLabelById)}',
+                '${toolDto.id}\t${toolDto.alias}\t${toolDto.status}\t${toolDto.host}\t${toolDto.port}\t${toolDto.apiKey}\t${_formatServerLabel(toolDto.server, toolDto.status)}',
           )
           .toList();
       final multiline = lineList.join('\n');
@@ -186,7 +185,7 @@ class ToolCommand implements Command {
     final lineList = toolDtoList
         .map(
           (toolDto) =>
-              '${toolDto.id}\t${toolDto.alias}\t${toolDto.status}\t${toolDto.host}\t${toolDto.port}\t${_formatServerLabel(toolDto.serverId, toolDto.status, serverLabelById)}',
+              '${toolDto.id}\t${toolDto.alias}\t${toolDto.status}\t${toolDto.host}\t${toolDto.port}\t${_formatServerLabel(toolDto.server, toolDto.status)}',
         )
         .toList();
     final multiline = lineList.join('\n');
@@ -208,25 +207,9 @@ class ToolCommand implements Command {
         normalized == 'y';
   }
 
-  Future<Map<String, String>> _resolveServerLabels() async {
-    try {
-      final servers = await daemonClient.listServer();
-      return {
-        for (final server in servers)
-          server.id: '${server.repo}:${server.name}:${server.tag}',
-      };
-    } catch (_) {
-      return const {};
-    }
-  }
-
-  String _formatServerLabel(
-    String? serverId,
-    String status,
-    Map<String, String> serverLabelById,
-  ) {
-    if (serverId != null && serverLabelById.containsKey(serverId)) {
-      return serverLabelById[serverId]!;
+  String _formatServerLabel(ToolServerDto? server, String status) {
+    if (server != null) {
+      return '${server.repo}:${server.name}:${server.tag}';
     }
     return status == 'notRunning'
         ? 'unknown:unknown:unknown'
