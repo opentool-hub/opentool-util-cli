@@ -93,21 +93,16 @@ void main() {
       );
     });
 
-    test('push alias routes to server push', () {
+    test('push remains the top-level Hub publish command', () {
       expect(
         ShortcutExpander.expand(['push', 'srv-1']),
-        equals([CommandName.server, ServerCommandName.push, 'srv-1']),
+        equals(['push', 'srv-1']),
       );
     });
 
     test('export alias routes to server export', () {
       expect(
-        ShortcutExpander.expand([
-          'export',
-          'srv-1',
-          '--output',
-          './dist',
-        ]),
+        ShortcutExpander.expand(['export', 'srv-1', '--output', './dist']),
         equals([
           CommandName.server,
           ServerCommandName.export,

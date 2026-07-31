@@ -11,7 +11,7 @@ import 'tool_command.dart';
 /// opentool rm <toolId>       -> opentool tool rm <toolId>
 /// opentool build [-f|-t ...] -> opentool server build --opentoolfile --name --tag
 /// opentool pull name[:tag]   -> opentool server pull name[:tag]
-/// opentool push <serverId>   -> opentool server push <serverId>
+/// opentool push REF FILE...  -> Hub publish flow (not expanded)
 /// opentool export <serverId|name[:tag]> -> opentool server export <serverId|name[:tag]> [--output]
 /// opentool import <file>     -> opentool server import --file <file>
 /// ```
@@ -50,11 +50,6 @@ class ShortcutExpander {
         return _prepend([
           CommandName.server,
           ServerCommandName.pull,
-        ], args.skip(1));
-      case 'push':
-        return _prepend([
-          CommandName.server,
-          ServerCommandName.push,
         ], args.skip(1));
       case 'export':
         return _prepend([

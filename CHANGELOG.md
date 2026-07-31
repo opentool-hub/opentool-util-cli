@@ -1,3 +1,13 @@
+## 0.2.0
+
+- add browser-assisted Hub login, logout, and whoami
+- add public Hub search with table and stable JSON output
+- add strict `.ots` inspection and multi-platform Hub push
+- create missing Hub Tools automatically during the first push
+- discover platform artifacts from `server.json` when push paths are omitted
+- add resumable idempotency state, presigned PUT, and Aliyun OSS STS uploads
+- add registry-scoped secure credentials and stable Hub exit codes
+
 ## 0.1.1
 
 - use embedded server metadata for tool list

@@ -38,6 +38,7 @@ class CommandRegistry {
     } on FormatException catch (error) {
       stderr.writeln('Invalid arguments: ${error.message}');
       _printHelp(parser);
+      exitCode = 2;
       return;
     }
 
@@ -49,6 +50,7 @@ class CommandRegistry {
     final commandName = results.command?.name;
     if (commandName == null) {
       _printHelp(parser);
+      if (args.isNotEmpty) exitCode = 2;
       return;
     }
 

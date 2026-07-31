@@ -2,16 +2,17 @@
 
 English | [中文](README-zh_CN.md)
 
-A command-line interface (CLI) to access the OpenTool Daemon Server for managing native OpenTool Servers.
+A command-line interface for publishing tools to OpenTool Hub and managing
+native OpenTool Servers through OpenTool Daemon.
 
 ---
 
 ## Features
 
-* Manage local OpenTool Servers, including listing, renaming, and removing
-* Operate OpenTool Servers, including calling and stopping
-* Retrieve OpenTool JSON description files and save them to the current directory
-* Issue and revoke daemon API keys (sudo protected)
+- Browser-assisted Hub login with registry-scoped credentials
+- Search and publish single- or multi-platform `.ots` artifacts
+- Manage local OpenTool Servers and Tool instances through the daemon
+- Issue and revoke daemon API keys (sudo protected)
 
 ---
 
@@ -36,18 +37,51 @@ build\opentool.exe --help
 
 ## 🚀 Usage
 
-### Manage commands
-
-Use these without specifying `server` or `tool` to access daemon-level workflows.
-
-> **Heads-up**: `login`, `whoami`, and `logout` depend on the hosted registry service, which is not yet available. These commands currently return errors until the cloud backend ships.
+### OpenTool Hub
 
 ```bash
-opentool --help                    # show global help
+opentool login
+opentool login http://localhost:8080
+printf '%s' "$OPENTOOL_TOKEN" | opentool login --token-stdin
+opentool whoami
+opentool logout
+
+opentool search file
+opentool search file --category developer-tools --os linux --arch arm64
+opentool search file --json
+
+opentool push litevar/file:1.2.3
+opentool push litevar/file:1.2.3 dist/file-macos-arm64.ots
+opentool push litevar/file:1.2.3 dist/*.ots --linux-abi glibc
+opentool push litevar/file:1.2.3 dist/*.ots --draft --json
+```
+
+The default registry is `https://www.opentool-hub.com`. Registry selection
+uses this priority: command argument or `--registry`, `OPENTOOL_REGISTRY`,
+the current registry in the user config, then the default. HTTP is accepted
+only for loopback development registries.
+
+`push` uses an exact `NAMESPACE/TOOL:SEMVER` reference. If the Tool does not
+exist, the CLI creates it with default display metadata before continuing the
+upload and publish flow. Every `.ots` must contain the single root
+`Opentoolfile.json` contract and a real, safe entrypoint. Published versions
+are immutable. When file paths are omitted, the CLI finds `<tool>/server.json`
+from the current directory, locations near the executable, or the Server bundle
+specified by `OPENTOOL_SERVER_DIR`, then uploads every platform artifact that
+exists. Explicit `.ots` paths remain supported. Useful push options include `--release-notes`,
+`--release-notes-file`, `--linux-abi glibc|musl`, `--draft`,
+`--max-concurrent 1..8`, `--quiet`, and `--json`.
+
+Hub command results go to stdout and progress/errors go to stderr. `--json`
+emits one `{ "schemaVersion": 1, ... }` document on stdout. Stable exit codes
+are: `0` success, `2` input/local artifact, `3` authentication, `4`
+publisher access, `5` immutable/state conflict, `6` server artifact
+verification, and `7` temporary Hub/OSS/network failure.
+
+### Daemon management
+
+```bash
 opentool --version                 # fetch daemon version (JSON)
-opentool login hub.example/user    # interactive login (password prompt)
-opentool whoami                    # print current authenticated user
-opentool logout                    # revoke stored session
 
 # requires sudo privileges
 sudo opentool apikey create --name ci-runner   # create daemon API key
@@ -68,7 +102,8 @@ sudo opentool apikey rm <apiKey>               # delete specific API key
 
 Append `--help` after any subcommand for argument details.
 
-> **Note**: `server pull` and `server push` also require the upcoming cloud registry backend and are temporarily unavailable.
+`opentool server push <serverId>` is the legacy daemon flow. Top-level
+`opentool push REF [FILE...]` is the Hub `.ots` publishing flow.
 
 **Build / import / export bundle format**
 - Place `Opentoolfile` in the same directory you pass to `--opentoolfile`; no recursive search is performed.
@@ -103,7 +138,6 @@ Add `--withApiKeys 1` (requires sudo) to display the daemon-issued API key for e
 | `opentool rm <toolId>`                                  | `opentool tool rm <toolId>`                                                                |
 | `opentool build -t my-server[:tag] [-f ./Opentoolfile]` | `opentool server build --opentoolfile ./Opentoolfile --name my-server --tag <tag\|latest>` |
 | `opentool pull repo/name[:tag]`                         | `opentool server pull repo/name[:tag]`                                                     |
-| `opentool push <serverId>`                              | `opentool server push <serverId>`                                                          |
 | `opentool export <serverId\|name[:tag]> [--output ./dist]` | `opentool server export <serverId\|name[:tag]> --output ./dist`                              |
 | `opentool import <file>`                                | `opentool server import --file <file>`                                                     |
 

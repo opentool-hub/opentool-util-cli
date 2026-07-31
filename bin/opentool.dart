@@ -23,11 +23,26 @@ Future<void> main(List<String> args) async {
       // Continue to subcommand registry
     } on FormatException catch (error) {
       stderr.writeln('Invalid arguments: ${error.message}');
-      exitCode = 64;
+      exitCode = 2;
       return;
     }
   }
+  final hubConfig = HubConfigStore.system();
+  final hubContext = HubCommandContext(
+    config: hubConfig,
+    registries: RegistryResolver(hubConfig),
+    credentials: SystemCredentialStore(
+      hubConfig,
+      onWarning: stderr.writeln,
+      preferSystem: Platform.environment['OPENTOOL_CREDENTIAL_STORE'] != 'file',
+    ),
+  );
   final registry = CommandRegistry()
+    ..register(LoginCommand(hubContext))
+    ..register(LogoutCommand(hubContext))
+    ..register(WhoamiCommand(hubContext))
+    ..register(SearchCommand(hubContext))
+    ..register(PushCommand(hubContext))
     ..register(ServerCommand(daemonClient))
     ..register(ToolCommand(daemonClient));
 

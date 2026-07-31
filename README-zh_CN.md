@@ -2,15 +2,16 @@
 
 [English](README.md) | 中文
 
-OpenTool的命令行工具，用于访问OpenTool Daemon服务，管理本地OpenTool Server
+OpenTool 命令行工具：向 OpenTool Hub 发布 Tool，并通过 OpenTool Daemon 管理本地
+OpenTool Server。
 
 ---
 
 ## 功能
 
-- 管理本地OpenTool Server，包括list、rename、remove；
-- 操作OpenTool Server，包括call、stop；
-- 获取OpenTool Server的OpenTool JSON，并保存在当前目录
+- 通过浏览器辅助登录 Hub，凭据按 Registry 隔离
+- 搜索 Tool，并发布单平台或多平台 `.ots`
+- 通过 daemon 管理本地 OpenTool Server 和 Tool 实例
 - 通过 sudo 管理守护进程 API Key（创建、查看、删除）
 
 ---
@@ -34,18 +35,49 @@ build\opentool.exe --help
 
 ## 使用
 
-### 管理命令
-
-无需 `server`/`tool` 前缀即可使用的守护进程级别操作：
-
-> **提示**：`login`、`whoami`、`logout` 依赖云端 Registry，目前尚未开放，因此暂时不可用。
+### OpenTool Hub
 
 ```bash
-opentool --help                    # 显示全局帮助
+opentool login
+opentool login http://localhost:8080
+printf '%s' "$OPENTOOL_TOKEN" | opentool login --token-stdin
+opentool whoami
+opentool logout
+
+opentool search file
+opentool search file --category developer-tools --os linux --arch arm64
+opentool search file --json
+
+opentool push litevar/file:1.2.3
+opentool push litevar/file:1.2.3 dist/file-macos-arm64.ots
+opentool push litevar/file:1.2.3 dist/*.ots --linux-abi glibc
+opentool push litevar/file:1.2.3 dist/*.ots --draft --json
+```
+
+默认 Registry 是 `https://www.opentool-hub.com`。Registry 选择优先级依次为：
+命令位置参数或 `--registry`、`OPENTOOL_REGISTRY`、用户配置中的当前 Registry、
+默认 Registry。只有 loopback 开发环境允许 HTTP。
+
+`push` 使用完整的 `NAMESPACE/TOOL:SEMVER` 引用；如果 Tool 尚不存在，CLI
+会先使用名称生成默认展示信息并自动创建，然后继续上传和发布。每个 `.ots`
+必须包含根目录唯一的
+`Opentoolfile.json`，且入口路径安全、文件真实存在；Published Version 不可变。
+省略文件路径时，CLI 会从当前目录、可执行文件附近或
+`OPENTOOL_SERVER_DIR` 指定的 Server bundle 中查找 `<tool>/server.json`，并上传其中
+所有实际存在的平台 artifact；显式传入 `.ots` 路径仍然受支持。
+常用选项包括 `--release-notes`、`--release-notes-file`、
+`--linux-abi glibc|musl`、`--draft`、`--max-concurrent 1..8`、
+`--quiet` 和 `--json`。
+
+Hub 命令结果写 stdout，进度和错误写 stderr；`--json` 的 stdout 只包含一个
+`{ "schemaVersion": 1, ... }` 文档。稳定退出码：`0` 成功、`2` 参数或本地
+Artifact 错误、`3` 登录错误、`4` Publisher 权限错误、`5` 不可变或状态冲突、
+`6` 服务端 Artifact 校验失败、`7` Hub/OSS/网络暂时不可用。
+
+### Daemon 管理
+
+```bash
 opentool --version                 # 输出守护进程版本（JSON）
-opentool login hub.example/user    # 交互式登录（提示输入密码）
-opentool whoami                    # 查看当前登录用户
-opentool logout                    # 注销并清理本地会话
 
 # 需要 sudo 权限
 sudo opentool apikey create --name ci-runner   # 生成守护进程 API Key
@@ -66,7 +98,8 @@ sudo opentool apikey rm <apiKey>               # 删除指定的 API Key
 
 所有子命令都可追加 `--help` 查看完整参数说明。
 
-> **注意**：`server pull` 与 `server push` 同样需要云端 Registry 支持，在服务上线前暂时无法使用。
+`opentool server push <serverId>` 是旧 daemon 流程；顶层
+`opentool push REF [FILE...]` 才是 Hub `.ots` 发布流程。
 
 **构建 / 导入 / 导出包格式说明**
 - `--opentoolfile` 只会在同级目录查找 `Opentoolfile`，不会递归向下搜索。
@@ -101,7 +134,6 @@ sudo opentool apikey rm <apiKey>               # 删除指定的 API Key
 | `opentool rm <toolId>`                                  | `opentool tool rm <toolId>`                                                                |
 | `opentool build -t my-server[:tag] [-f ./Opentoolfile]` | `opentool server build --opentoolfile ./Opentoolfile --name my-server --tag <tag\|latest>` |
 | `opentool pull repo/name[:tag]`                         | `opentool server pull repo/name[:tag]`                                                     |
-| `opentool push <serverId>`                              | `opentool server push <serverId>`                                                          |
 | `opentool export <serverId\|name[:tag]> [--output ./dist]` | `opentool server export <serverId\|name[:tag]> --output ./dist`                              |
 | `opentool import <file>`                                | `opentool server import --file <file>`                                                     |
 
