@@ -43,7 +43,7 @@ Future<void> main(List<String> args) async {
     ..register(WhoamiCommand(hubContext))
     ..register(SearchCommand(hubContext))
     ..register(PushCommand(hubContext))
-    ..register(ServerCommand(daemonClient))
+    ..register(ServerCommand(daemonClient, registries: hubContext.registries))
     ..register(ToolCommand(daemonClient));
 
   await registry.run(effectiveArgs);

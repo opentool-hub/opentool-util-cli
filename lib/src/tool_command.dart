@@ -409,7 +409,7 @@ class ToolCommand implements Command {
     final tag = parts.length > 1 && parts.last.isNotEmpty
         ? parts.last
         : NULL_TAG;
-    final match = servers.where((s) => s.name == name && s.tag == tag);
+    final match = servers.where((s) => s.name == name && s.version == tag);
     if (match.isNotEmpty) return match.first.id;
 
     stderr.writeln(
@@ -649,6 +649,10 @@ class ToolCommand implements Command {
   }
 
   String _formatSseError(Object error) {
+    if (error is SocketException) {
+      return 'OpenTool daemon is not reachable at '
+          '${daemonClient.host}:${daemonClient.port}. Start AgentOS or opentoold, then retry.';
+    }
     if (error is SseRequestException) {
       final body = error.body.trim().isEmpty ? '<no body>' : error.body.trim();
       return 'HTTP ${error.statusCode} $body';

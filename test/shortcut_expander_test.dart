@@ -88,8 +88,12 @@ void main() {
 
     test('pull alias routes to server pull', () {
       expect(
-        ShortcutExpander.expand(['pull', 'repo/name:tag']),
-        equals([CommandName.server, ServerCommandName.pull, 'repo/name:tag']),
+        ShortcutExpander.expand(['pull', 'litevar/demo:1.2.3']),
+        equals([
+          CommandName.server,
+          ServerCommandName.pull,
+          'litevar/demo:1.2.3',
+        ]),
       );
     });
 

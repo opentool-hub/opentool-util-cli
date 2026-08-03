@@ -4,6 +4,9 @@ import 'package:logging/logging.dart';
 import 'package:opentool_cli/src/util/shell_prompt.dart';
 import 'package:opentool_daemon/opentool_daemon_client.dart';
 import 'command.dart';
+import 'hub/hub_error.dart';
+import 'hub/registry.dart';
+import 'hub/tool_ref.dart';
 import 'util/path_util.dart';
 import 'util/logger.dart';
 
@@ -13,7 +16,6 @@ class ServerCommandName {
   static const String remove = 'rm';
   static const String tag = 'tag';
   static const String pull = 'pull';
-  static const String push = 'push';
   static const String export = 'export';
   static const String import = 'import';
   static const String alias = 'alias';
@@ -21,8 +23,9 @@ class ServerCommandName {
 
 class ServerCommand implements Command {
   DaemonClient daemonClient;
+  final RegistryResolver? registries;
 
-  ServerCommand(this.daemonClient);
+  ServerCommand(this.daemonClient, {this.registries});
 
   @override
   String get name => "${CommandName.server}";
@@ -93,9 +96,6 @@ class ServerCommand implements Command {
       case ServerCommandName.pull:
         await _handlePull(sub);
         break;
-      case ServerCommandName.push:
-        await _handlePush(sub);
-        break;
       case ServerCommandName.export:
         await _handleExport(sub);
         break;
@@ -140,7 +140,7 @@ class ServerCommand implements Command {
   Future<void> _handleList(ArgResults results) async {
     List<OpenToolServerDto> serverDtoList = await daemonClient.listServer();
 
-    String title = "id\talias\tregistry\trepo\tname\ttag";
+    String title = "id\talias\tregistry\tnamespace\tname\tversion";
     String separator = "===================================";
     List<String> lineList = [];
 
@@ -148,10 +148,11 @@ class ServerCommand implements Command {
       String id = serverDto.id;
       String alias = serverDto.alias;
       String registry = serverDto.registry;
-      String repo = serverDto.repo;
+      String namespace = serverDto.namespace;
       String name = serverDto.name;
-      String tag = serverDto.tag;
-      String line = "${id}\t${alias}\t${registry}\t${repo}\t${name}\t${tag}";
+      String version = serverDto.version;
+      String line =
+          "${id}\t${alias}\t${registry}\t${namespace}\t${name}\t${version}";
       lineList.add(line);
     });
 
@@ -257,6 +258,10 @@ class ServerCommand implements Command {
   }
 
   String _formatSseError(Object error) {
+    if (error is SocketException) {
+      return 'OpenTool daemon is not reachable at '
+          '${daemonClient.host}:${daemonClient.port}. Start AgentOS or opentoold, then retry.';
+    }
     if (error is SseRequestException) {
       final body = error.body.trim().isEmpty ? '<no body>' : error.body.trim();
       return 'HTTP ${error.statusCode} $body';
@@ -303,33 +308,47 @@ class ServerCommand implements Command {
     );
   }
 
-  /// opentool server pull <name>[:<tag>]
+  /// opentool server pull <namespace>/<name>:<version>
   Future<void> _handlePull(ArgResults results) async {
-    String? nameAndTag = results.rest.isNotEmpty ? results.rest.first : null;
-    if (nameAndTag == null) {
-      stdout.writeln("❌ Missing <name>[:<tag>]");
+    String? rawReference = results.rest.isNotEmpty ? results.rest.first : null;
+    if (rawReference == null) {
+      stdout.writeln("Missing <namespace>/<name>:<version>");
       stdout.writeln(
-        "Usage: ${CommandName.opentool} ${CommandName.server} ${ServerCommandName.pull} <name>[:<tag>]",
+        "Usage: ${CommandName.opentool} ${CommandName.server} ${ServerCommandName.pull} <namespace>/<name>:<version> [--registry URL]",
       );
       return;
     }
-    String name = nameAndTag;
-    String? tag = null;
-    if (nameAndTag.contains(':')) {
-      name = nameAndTag.split(':').first;
-      tag = nameAndTag.split(':').last;
+    final ToolReference reference;
+    final String registry;
+    try {
+      reference = ToolReference.parse(rawReference);
+      final registryOption = results['registry'] as String?;
+      registry =
+          registries?.resolve(option: registryOption) ??
+          normalizeRegistry(registryOption ?? officialRegistry);
+    } on HubException catch (error) {
+      stderr.writeln('Invalid pull request [${error.code}]: ${error.message}');
+      exitCode = 2;
+      return;
     }
-    PullInfoDto pullInfo = PullInfoDto(name: name, tag: tag);
+    PullInfoDto pullInfo = PullInfoDto(
+      registry: registry,
+      namespace: reference.namespace,
+      name: reference.name,
+      version: reference.version,
+      client: 'cli',
+    );
     bool hasErrored = false;
     void reportError(Object error, StackTrace stackTrace) {
       if (hasErrored) return;
       hasErrored = true;
+      exitCode = 1;
       final message = _formatSseError(error);
       stderr.writeln('Pull failed: $message');
       logger.log(
         LogModule.server,
         'pull.error',
-        detail: 'name: $name tag: $tag error: $message',
+        detail: 'ref: $reference registry: $registry error: $message',
         level: Level.SEVERE,
       );
     }
@@ -338,84 +357,39 @@ class ServerCommand implements Command {
       await daemonClient.pullServer(
         pullInfo,
         onStart: (PullStartDto pullStart) {
-          final sizeInKB = pullStart.sizeByByte / 1024;
-          stdout.writeln(
-            "Pull Start - digest: ${pullStart.digest}, size: ${sizeInKB.toStringAsFixed(2)} KB",
-          );
+          stdout.writeln("Pull ${pullStart.stage} - ${pullStart.ref}");
           logger.log(
             LogModule.server,
             'pull.start',
-            detail: 'name: $name tag: $tag digest: ${pullStart.digest}',
+            detail: 'ref: ${pullStart.ref} registry: $registry',
           );
         },
         onDownload: (PullDownloadDto pullDownload) {
-          stdout.writeln("Pull Progress - ${pullDownload.percent} % ");
+          final percent = pullDownload.percent;
+          if (percent != null) {
+            stdout.writeln("Pull ${pullDownload.stage} - $percent%");
+          } else {
+            stdout.writeln("Pull ${pullDownload.stage}");
+          }
         },
-        onDone: (PullInfoDto pullInfo) {
-          stdout.writeln("Pull Finished - ${pullInfo.name}:${pullInfo.tag}");
+        onDone: (PullDoneDto result) {
+          stdout.writeln(
+            "Pull finished - ${result.server.namespace}/${result.server.name}:${result.server.version} (${result.server.id})",
+          );
           logger.log(
             LogModule.server,
             'pull.done',
-            detail: 'name: ${pullInfo.name} tag: ${pullInfo.tag}',
+            detail:
+                'serverId: ${result.server.id} ref: ${result.server.namespace}/${result.server.name}:${result.server.version}',
           );
         },
-        onError: reportError,
-      );
-    } on SseRequestException catch (error, stackTrace) {
-      reportError(error, stackTrace);
-    } catch (error, stackTrace) {
-      reportError(error, stackTrace);
-    }
-    if (hasErrored) {
-      return;
-    }
-  }
-
-  /// opentool server push <server_id>
-  Future<void> _handlePush(ArgResults results) async {
-    String? serverId = results.rest.isNotEmpty ? results.rest.first : null;
-    if (serverId == null) {
-      stdout.writeln("❌ Missing <serverId>");
-      stdout.writeln(
-        "Usage: ${CommandName.opentool} ${CommandName.server} ${ServerCommandName.push} <serverId>",
-      );
-      return;
-    }
-    bool hasErrored = false;
-    void reportError(Object error, StackTrace stackTrace) {
-      if (hasErrored) return;
-      hasErrored = true;
-      final message = _formatSseError(error);
-      stderr.writeln('Push failed: $message');
-      logger.log(
-        LogModule.server,
-        'push.error',
-        detail: 'serverId: $serverId error: $message',
-        level: Level.SEVERE,
-      );
-    }
-
-    try {
-      await daemonClient.pushServer(
-        serverId,
-        onStart: (PushStartDto pushStart) {
-          stdout.writeln("Push Start - ${pushStart.digest}");
-          logger.log(
-            LogModule.server,
-            'push.start',
-            detail: 'serverId: $serverId digest: ${pushStart.digest}',
+        onInstallError: (PullErrorDto error) {
+          hasErrored = true;
+          stderr.writeln(
+            'Pull failed [${error.code}]: ${error.message}'
+            '${error.requestId == null ? '' : ' (requestId: ${error.requestId})'}',
           );
-        },
-        onUpload: (PushUploadDto pushUpload) {
-          stdout.writeln("Push Progress - ${pushUpload.percent} % ");
-        },
-        onDone: (ServerIdDto serverId) {
-          stdout.writeln("Push Finished - ${serverId.id}");
-          logger.log(
-            LogModule.server,
-            'push.done',
-            detail: 'serverId: ${serverId.id}',
-          );
+          exitCode = 1;
         },
         onError: reportError,
       );
@@ -461,10 +435,10 @@ class ServerCommand implements Command {
     String path = results['file'] as String;
     String absPath = PathUtil.absolute(path);
     OpenToolServerDto serverDto = await daemonClient.importServer(absPath);
-    String title = "id\talias\tregistry\trepo\tname\ttag";
+    String title = "id\talias\tregistry\tnamespace\tname\tversion";
     String separator = "===================================";
     String line =
-        "${serverDto.id}\t${serverDto.alias}\t${serverDto.registry}\t${serverDto.repo}\t${serverDto.name}\t${serverDto.tag}";
+        "${serverDto.id}\t${serverDto.alias}\t${serverDto.registry}\t${serverDto.namespace}\t${serverDto.name}\t${serverDto.version}";
     stdout.writeln("$title\n$separator\n$line");
     logger.log(
       LogModule.server,
@@ -489,10 +463,10 @@ class ServerCommand implements Command {
       serverId,
       newAlias,
     );
-    String title = "id\talias\tregistry\trepo\tname\ttag";
+    String title = "id\talias\tregistry\tnamespace\tname\tversion";
     String separator = "===================================";
     String line =
-        "${serverDto.id}\t${serverDto.alias}\t${serverDto.registry}\t${serverDto.repo}\t${serverDto.name}\t${serverDto.tag}";
+        "${serverDto.id}\t${serverDto.alias}\t${serverDto.registry}\t${serverDto.namespace}\t${serverDto.name}\t${serverDto.version}";
     stdout.writeln("$title\n$separator\n$line");
     logger.log(
       LogModule.server,
@@ -509,8 +483,10 @@ class ServerCommand implements Command {
 
     final parts = arg.split(':');
     final name = parts.first;
-    final tag = parts.length > 1 && parts.last.isNotEmpty ? parts.last : NULL_TAG;
-    final match = servers.where((s) => s.name == name && s.tag == tag);
+    final tag = parts.length > 1 && parts.last.isNotEmpty
+        ? parts.last
+        : NULL_TAG;
+    final match = servers.where((s) => s.name == name && s.version == tag);
     if (match.isNotEmpty) return match.first.id;
 
     stderr.writeln(
@@ -577,16 +553,14 @@ const _serverCommandSpecs = [
       name: 'name',
       required: true,
       isPositional: true,
-      description: 'Full package name, name[:tag].',
-      example: 'tool:0.1.0',
+      description: 'Exact Hub reference, namespace/name:version.',
+      example: 'litevar/tool:0.1.0',
     ),
-  ]),
-  SubCommandSpec(ServerCommandName.push, 'Push OpenTool Server to Registry', [
     CommandArgumentSpec(
-      name: 'id',
-      required: true,
-      isPositional: true,
-      description: 'Server ID to push.',
+      name: 'registry',
+      required: false,
+      description: 'OpenTool Hub origin URL.',
+      example: '--registry https://www.opentool-hub.com',
     ),
   ]),
   SubCommandSpec(

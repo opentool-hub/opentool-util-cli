@@ -54,7 +54,16 @@ opentool push litevar/file:1.2.3
 opentool push litevar/file:1.2.3 dist/file-macos-arm64.ots
 opentool push litevar/file:1.2.3 dist/*.ots --linux-abi glibc
 opentool push litevar/file:1.2.3 dist/*.ots --draft --json
+
+# Install an exact published version through the local daemon
+opentool pull litevar/file:1.2.3
+opentool pull litevar/file:1.2.3 --registry https://www.opentool-hub.com
 ```
+
+`login`, `search`, and `push` access Hub directly and do not require a running
+daemon. `pull` installs the resolved artifact into the local runtime, so it
+requires OpenTool Daemon 0.3.0 or newer. The daemon can run standalone; AgentOS
+is not required for CLI lifecycle commands.
 
 The default registry is `https://www.opentool-hub.com`. Registry selection
 uses this priority: command argument or `--registry`, `OPENTOOL_REGISTRY`,
@@ -96,14 +105,17 @@ sudo opentool apikey rm <apiKey>               # delete specific API key
 | List registered servers      | `opentool server ls`                                                                               |
 | Build from `Opentoolfile`    | `opentool server build --opentoolfile ./Opentoolfile --name my-server --tag 0.1.0`                 |
 | Remove or retag              | `opentool server rm <serverId>` · `opentool server tag <serverId> <tag>`                           |
-| Pull / push registry servers | `opentool server pull repo/name[:tag]` · `opentool server push <serverId>`                         |
+| Install a Hub server         | `opentool pull namespace/name:version [--registry URL]`                                           |
 | Export / import bundles      | `opentool server export <serverId\|name[:tag]> --output ./dist` · `opentool server import --file ./server.ots` |
 | Update alias                 | `opentool server alias <serverId> <alias>`                                                         |
 
 Append `--help` after any subcommand for argument details.
 
-`opentool server push <serverId>` is the legacy daemon flow. Top-level
-`opentool push REF [FILE...]` is the Hub `.ots` publishing flow.
+The daemon only installs public Hub artifacts. It detects the local platform,
+downloads and verifies the exact artifact, and reports success only after the
+Server is registered locally. Top-level `opentool push REF [FILE...]` remains
+the authenticated Hub publishing flow; there is no legacy daemon-side
+`server push` command.
 
 **Build / import / export bundle format**
 - Place `Opentoolfile` in the same directory you pass to `--opentoolfile`; no recursive search is performed.
@@ -137,7 +149,7 @@ Add `--withApiKeys 1` (requires sudo) to display the daemon-issued API key for e
 | `opentool stop <toolId>`                                | `opentool tool stop <toolId>`                                                              |
 | `opentool rm <toolId>`                                  | `opentool tool rm <toolId>`                                                                |
 | `opentool build -t my-server[:tag] [-f ./Opentoolfile]` | `opentool server build --opentoolfile ./Opentoolfile --name my-server --tag <tag\|latest>` |
-| `opentool pull repo/name[:tag]`                         | `opentool server pull repo/name[:tag]`                                                     |
+| `opentool pull namespace/name:version [--registry URL]` | `opentool server pull namespace/name:version [--registry URL]`                             |
 | `opentool export <serverId\|name[:tag]> [--output ./dist]` | `opentool server export <serverId\|name[:tag]> --output ./dist`                              |
 | `opentool import <file>`                                | `opentool server import --file <file>`                                                     |
 

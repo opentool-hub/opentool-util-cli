@@ -1,3 +1,10 @@
+## 0.3.0
+
+- install exact published Hub versions through OpenTool Daemon with `opentool pull`
+- report resolving, downloading, verifying, importing, and installed stages
+- adopt daemon 0.3.0 Tool identity and stable pull error contracts
+- remove the legacy daemon-side Hub push flow
+
 ## 0.2.0
 
 - add browser-assisted Hub login, logout, and whoami

@@ -10,7 +10,7 @@ import 'tool_command.dart';
 /// opentool stop <toolId>     -> opentool tool stop <toolId>
 /// opentool rm <toolId>       -> opentool tool rm <toolId>
 /// opentool build [-f|-t ...] -> opentool server build --opentoolfile --name --tag
-/// opentool pull name[:tag]   -> opentool server pull name[:tag]
+/// opentool pull namespace/name:version -> opentool server pull namespace/name:version
 /// opentool push REF FILE...  -> Hub publish flow (not expanded)
 /// opentool export <serverId|name[:tag]> -> opentool server export <serverId|name[:tag]> [--output]
 /// opentool import <file>     -> opentool server import --file <file>
@@ -164,20 +164,14 @@ class ShortcutExpander {
     final rest = args.skip(1).toList();
     final hasHelp = rest.any((arg) => arg == '-h' || arg == '--help');
     if (hasHelp) {
-      return _prepend([
-        CommandName.server,
-        ServerCommandName.import,
-      ], rest);
+      return _prepend([CommandName.server, ServerCommandName.import], rest);
     }
 
     final hasFileOption = rest.any(
       (arg) => arg == '--file' || arg.startsWith('--file='),
     );
     if (hasFileOption) {
-      return _prepend([
-        CommandName.server,
-        ServerCommandName.import,
-      ], rest);
+      return _prepend([CommandName.server, ServerCommandName.import], rest);
     }
 
     String? file;
@@ -193,7 +187,9 @@ class ShortcutExpander {
 
     final rewritten = [CommandName.server, ServerCommandName.import];
     if (file != null) {
-      rewritten..add('--file')..add(file);
+      rewritten
+        ..add('--file')
+        ..add(file);
     }
     rewritten.addAll(passthrough);
     return rewritten;

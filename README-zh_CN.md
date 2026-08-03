@@ -52,7 +52,15 @@ opentool push litevar/file:1.2.3
 opentool push litevar/file:1.2.3 dist/file-macos-arm64.ots
 opentool push litevar/file:1.2.3 dist/*.ots --linux-abi glibc
 opentool push litevar/file:1.2.3 dist/*.ots --draft --json
+
+# 通过本地 daemon 安装精确的已发布版本
+opentool pull litevar/file:1.2.3
+opentool pull litevar/file:1.2.3 --registry https://www.opentool-hub.com
 ```
+
+`login`、`search` 和 `push` 由 CLI 直接访问 Hub，不要求 daemon 已启动。
+`pull` 会把解析出的 Artifact 安装进本地运行时，因此要求 OpenTool Daemon 0.3.0
+或更高版本。daemon 可以独立运行，使用 CLI 生命周期命令并不要求 AgentOS。
 
 默认 Registry 是 `https://www.opentool-hub.com`。Registry 选择优先级依次为：
 命令位置参数或 `--registry`、`OPENTOOL_REGISTRY`、用户配置中的当前 Registry、
@@ -92,14 +100,15 @@ sudo opentool apikey rm <apiKey>               # 删除指定的 API Key
 | 查看已注册 Server        | `opentool server ls`                                                                               |
 | 从 `Opentoolfile` 构建 | `opentool server build --opentoolfile ./Opentoolfile --name my-server --tag 0.1.0`                 |
 | 删除或重新打 tag          | `opentool server rm <serverId>` · `opentool server tag <serverId> <tag>`                           |
-| 拉取 / 推送 Server      | `opentool server pull repo/name[:tag]` · `opentool server push <serverId>`                         |
+| 安装 Hub Server        | `opentool pull namespace/name:version [--registry URL]`                                           |
 | 导出 / 导入包            | `opentool server export <serverId\|name[:tag]> --output ./dist` · `opentool server import --file ./server.ots` |
 | 修改别名                | `opentool server alias <serverId> <alias>`                                                         |
 
 所有子命令都可追加 `--help` 查看完整参数说明。
 
-`opentool server push <serverId>` 是旧 daemon 流程；顶层
-`opentool push REF [FILE...]` 才是 Hub `.ots` 发布流程。
+daemon 会检测本机平台、下载并校验精确 Artifact，只有 Server 完成本地注册后才报告
+成功。顶层 `opentool push REF [FILE...]` 仍是需要认证的 Hub `.ots` 发布流程；旧的
+daemon 端 `server push` 已删除。
 
 **构建 / 导入 / 导出包格式说明**
 - `--opentoolfile` 只会在同级目录查找 `Opentoolfile`，不会递归向下搜索。
@@ -133,7 +142,7 @@ sudo opentool apikey rm <apiKey>               # 删除指定的 API Key
 | `opentool stop <toolId>`                                | `opentool tool stop <toolId>`                                                              |
 | `opentool rm <toolId>`                                  | `opentool tool rm <toolId>`                                                                |
 | `opentool build -t my-server[:tag] [-f ./Opentoolfile]` | `opentool server build --opentoolfile ./Opentoolfile --name my-server --tag <tag\|latest>` |
-| `opentool pull repo/name[:tag]`                         | `opentool server pull repo/name[:tag]`                                                     |
+| `opentool pull namespace/name:version [--registry URL]` | `opentool server pull namespace/name:version [--registry URL]`                             |
 | `opentool export <serverId\|name[:tag]> [--output ./dist]` | `opentool server export <serverId\|name[:tag]> --output ./dist`                              |
 | `opentool import <file>`                                | `opentool server import --file <file>`                                                     |
 
