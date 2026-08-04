@@ -49,6 +49,8 @@ opentool search file --category developer-tools --os linux --arch arm64
 opentool search file --json
 
 opentool push litevar/file:1.2.3
+opentool push file:1.2.3
+opentool push file:1.2.3 --namespace litevar
 opentool push litevar/file:1.2.3 dist/file-macos-arm64.ots
 opentool push litevar/file:1.2.3 dist/*.ots --linux-abi glibc
 opentool push litevar/file:1.2.3 dist/*.ots --draft --json
@@ -66,14 +68,18 @@ opentool pull litevar/file:1.2.3 --registry https://www.opentool-hub.com
 命令位置参数或 `--registry`、`OPENTOOL_REGISTRY`、用户配置中的当前 Registry、
 默认 Registry。只有 loopback 开发环境允许 HTTP。
 
-`push` 使用完整的 `NAMESPACE/TOOL:SEMVER` 引用；如果 Tool 尚不存在，CLI
-会先使用名称生成默认展示信息并自动创建，然后继续上传和发布。每个 `.ots`
+`push` 可使用完整的 `NAMESPACE/TOOL:SEMVER` 引用，也可使用简写
+`TOOL:SEMVER`。使用简写时，如果登录用户只有一个 active Publisher namespace，
+CLI 会自动补全；存在多个 namespace 时必须在引用中指定，或使用 `--namespace`；
+没有 active namespace 时会在检查 artifact 之前失败。显式指定的 namespace 也必须
+属于当前登录用户的 active membership。如果 Tool 尚不存在，CLI 会先使用名称生成
+默认展示信息并自动创建，然后继续上传和发布。每个 `.ots`
 必须包含根目录唯一的
 `Opentoolfile.json`，且入口路径安全、文件真实存在；Published Version 不可变。
 省略文件路径时，CLI 会从当前目录、可执行文件附近或
 `OPENTOOL_SERVER_DIR` 指定的 Server bundle 中查找 `<tool>/server.json`，并上传其中
 所有实际存在的平台 artifact；显式传入 `.ots` 路径仍然受支持。
-常用选项包括 `--release-notes`、`--release-notes-file`、
+常用选项包括 `--release-notes`、`--release-notes-file`、`--namespace`、
 `--linux-abi glibc|musl`、`--draft`、`--max-concurrent 1..8`、
 `--quiet` 和 `--json`。
 

@@ -26,6 +26,7 @@ class HubException implements Exception {
       'INVALID_REGISTRY',
       'INVALID_REF',
       'INVALID_OTS',
+      'AMBIGUOUS_NAMESPACE',
     };
     const authenticationCodes = {
       'UNAUTHENTICATED',

@@ -59,7 +59,9 @@ class PushService {
     required String releaseNotes,
     required bool draft,
     required int maxConcurrent,
+    PublisherWorkspace? workspace,
   }) async {
+    var currentWorkspace = workspace ?? await client.publisher();
     final artifacts = <InspectedArtifact>[];
     for (final path in filePaths) {
       onProgress?.call('Inspecting $path...');
@@ -77,8 +79,7 @@ class PushService {
       }
     }
 
-    var workspace = await client.publisher();
-    var tool = _findTool(workspace, reference);
+    var tool = _findTool(currentWorkspace, reference);
     if (tool == null) {
       final displayName = _defaultDisplayName(reference.name);
       onProgress?.call(
@@ -96,8 +97,8 @@ class PushService {
       } on HubException catch (error) {
         if (error.code != 'TOOL_ALREADY_EXISTS') rethrow;
       }
-      workspace = await client.publisher();
-      tool = _findTool(workspace, reference);
+      currentWorkspace = await client.publisher();
+      tool = _findTool(currentWorkspace, reference);
       if (tool == null) {
         throw HubException(
           'INVALID_RESPONSE',
@@ -118,8 +119,8 @@ class PushService {
         );
       } on HubException catch (error) {
         if (error.code != 'VERSION_ALREADY_EXISTS') rethrow;
-        workspace = await client.publisher();
-        tool = _findTool(workspace, reference);
+        currentWorkspace = await client.publisher();
+        tool = _findTool(currentWorkspace, reference);
         version = tool == null ? null : _findVersion(tool, reference.version);
         if (version == null) rethrow;
       }

@@ -7,6 +7,7 @@ import '../hub/artifact_resolver.dart';
 import '../hub/artifact_uploader.dart';
 import '../hub/hub_error.dart';
 import '../hub/ots_inspector.dart';
+import '../hub/push_reference_resolver.dart';
 import '../hub/push_service.dart';
 import '../hub/tool_ref.dart';
 import '../hub/upload_state_store.dart';
@@ -15,9 +16,14 @@ import 'hub_command_support.dart';
 class PushCommand implements Command {
   final HubCommandContext context;
   final ArtifactResolver artifactResolver;
+  final PushReferenceResolver referenceResolver;
 
-  PushCommand(this.context, {ArtifactResolver? artifactResolver})
-    : artifactResolver = artifactResolver ?? ArtifactResolver();
+  PushCommand(
+    this.context, {
+    ArtifactResolver? artifactResolver,
+    PushReferenceResolver? referenceResolver,
+  }) : artifactResolver = artifactResolver ?? ArtifactResolver(),
+       referenceResolver = referenceResolver ?? const PushReferenceResolver();
 
   @override
   String get name => 'push';
@@ -29,6 +35,10 @@ class PushCommand implements Command {
   void configure(ArgParser parser) {
     parser
       ..addOption('registry', help: 'Hub registry origin')
+      ..addOption(
+        'namespace',
+        help: 'Publisher namespace for a short TOOL:VERSION reference',
+      )
       ..addOption('release-notes')
       ..addOption('release-notes-file')
       ..addOption(
@@ -56,8 +66,9 @@ class PushCommand implements Command {
     final jsonMode = results['json'] as bool;
     if (results['help'] == true) {
       context.out.writeln(
-        'Usage: opentool push NAMESPACE/TOOL:VERSION [FILE...] '
-        '[--registry URL] [--release-notes TEXT|--release-notes-file FILE] '
+        'Usage: opentool push [NAMESPACE/]TOOL:VERSION [FILE...] '
+        '[--namespace NAMESPACE] [--registry URL] '
+        '[--release-notes TEXT|--release-notes-file FILE] '
         '[--linux-abi glibc|musl] [--draft] [--max-concurrent 1..8] '
         '[--quiet] [--json]',
       );
@@ -70,7 +81,7 @@ class PushCommand implements Command {
           'push requires a tool reference',
         );
       }
-      final reference = ToolReference.parse(results.rest.first);
+      final referenceInput = PushToolReference.parse(results.rest.first);
       var paths = results.rest.skip(1).toList();
       if (paths.any((path) => !path.toLowerCase().endsWith('.ots'))) {
         throw const HubException(
@@ -107,6 +118,23 @@ class PushCommand implements Command {
       );
       final credential = await context.requireCredential(registry);
       final quiet = results['quiet'] as bool;
+      final client = context.createClient(
+        registry,
+        token: credential.accessToken,
+      );
+      final workspace = await client.publisher();
+      final resolvedReference = referenceResolver.resolve(
+        input: referenceInput,
+        workspace: workspace,
+        namespaceOption: results['namespace'] as String?,
+      );
+      final reference = resolvedReference.reference;
+      if (resolvedReference.namespaceInferred && !quiet) {
+        context.err.writeln(
+          'Using namespace ${reference.namespace}; resolved '
+          '${reference.toString()}.',
+        );
+      }
       if (paths.isEmpty) {
         final resolved = artifactResolver.resolve(reference);
         paths = resolved.filePaths;
@@ -121,7 +149,7 @@ class PushCommand implements Command {
         }
       }
       final service = PushService(
-        client: context.createClient(registry, token: credential.accessToken),
+        client: client,
         inspector: OTSInspector(),
         uploader: ArtifactUploader(),
         stateStore: UploadStateStore(context.config.uploadStateFile),
@@ -134,6 +162,7 @@ class PushCommand implements Command {
         releaseNotes: releaseNotes,
         draft: results['draft'] as bool,
         maxConcurrent: maxConcurrent,
+        workspace: workspace,
       );
       if (jsonMode) {
         context.jsonResult(result.toJson());

@@ -51,6 +51,8 @@ opentool search file --category developer-tools --os linux --arch arm64
 opentool search file --json
 
 opentool push litevar/file:1.2.3
+opentool push file:1.2.3
+opentool push file:1.2.3 --namespace litevar
 opentool push litevar/file:1.2.3 dist/file-macos-arm64.ots
 opentool push litevar/file:1.2.3 dist/*.ots --linux-abi glibc
 opentool push litevar/file:1.2.3 dist/*.ots --draft --json
@@ -70,15 +72,19 @@ uses this priority: command argument or `--registry`, `OPENTOOL_REGISTRY`,
 the current registry in the user config, then the default. HTTP is accepted
 only for loopback development registries.
 
-`push` uses an exact `NAMESPACE/TOOL:SEMVER` reference. If the Tool does not
-exist, the CLI creates it with default display metadata before continuing the
-upload and publish flow. Every `.ots` must contain the single root
+`push` accepts either an exact `NAMESPACE/TOOL:SEMVER` reference or a short
+`TOOL:SEMVER` reference. For a short reference, the CLI automatically uses the
+only active publisher namespace of the logged-in user. If several namespaces
+are active, specify one in the reference or with `--namespace`; if none are
+active, push fails before inspecting artifacts. An explicit namespace must be
+an active membership. If the Tool does not exist, the CLI creates it with
+default display metadata before continuing the upload and publish flow. Every `.ots` must contain the single root
 `Opentoolfile.json` contract and a real, safe entrypoint. Published versions
 are immutable. When file paths are omitted, the CLI finds `<tool>/server.json`
 from the current directory, locations near the executable, or the Server bundle
 specified by `OPENTOOL_SERVER_DIR`, then uploads every platform artifact that
 exists. Explicit `.ots` paths remain supported. Useful push options include `--release-notes`,
-`--release-notes-file`, `--linux-abi glibc|musl`, `--draft`,
+`--release-notes-file`, `--namespace`, `--linux-abi glibc|musl`, `--draft`,
 `--max-concurrent 1..8`, `--quiet`, and `--json`.
 
 Hub command results go to stdout and progress/errors go to stderr. `--json`

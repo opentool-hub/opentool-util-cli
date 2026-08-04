@@ -1,3 +1,10 @@
+## Unreleased
+
+- infer the publisher namespace for short `TOOL:VERSION` push references when
+  the logged-in user has exactly one active membership
+- add `push --namespace`, reject ambiguous or unauthorized namespaces early,
+  and preserve explicit `NAMESPACE/TOOL:VERSION` references
+
 ## 0.3.0
 
 - install exact published Hub versions through OpenTool Daemon with `opentool pull`

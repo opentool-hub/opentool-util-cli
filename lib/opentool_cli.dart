@@ -19,6 +19,7 @@ export 'src/hub/hub_error.dart';
 export 'src/hub/hub_models.dart';
 export 'src/hub/ots_inspector.dart';
 export 'src/hub/push_service.dart';
+export 'src/hub/push_reference_resolver.dart';
 export 'src/hub/registry.dart';
 export 'src/hub/tool_ref.dart';
 export 'src/hub/upload_state_store.dart';
