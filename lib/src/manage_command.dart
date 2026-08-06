@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:args/args.dart';
 import 'package:logging/logging.dart';
@@ -104,7 +105,7 @@ class ManageCommand implements Command {
   /// opentool -v, --version
   Future<void> _handleVersion() async {
     VersionDto versionDto = await daemonClient.getVersion();
-    stdout.writeln('${versionDto.toJson()}');
+    stdout.writeln(jsonEncode(versionDto.toJson()));
     logger.log(
       LogModule.manage,
       'version.result',
