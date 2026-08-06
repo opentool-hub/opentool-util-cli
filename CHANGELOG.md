@@ -1,9 +1,18 @@
 ## Unreleased
 
+## 0.4.0
+
 - infer the publisher namespace for short `TOOL:VERSION` push references when
   the logged-in user has exactly one active membership
 - add `push --namespace`, reject ambiguous or unauthorized namespaces early,
   and preserve explicit `NAMESPACE/TOOL:VERSION` references
+- require the canonical OpenTool Daemon 0.4 API and capability contract
+- remove mutable Server tag operations and use immutable Server versions
+- use canonical `namespace/name:version` Server and Tool identities
+- adopt Pull `registering`/`ready` stages and the `onPullError` callback
+- return non-zero status for resolution/runtime failures and preserve stable
+  daemon error codes and messages
+- use a local daemon path override while daemon 0.4.0 is unpublished
 
 ## 0.3.0
 

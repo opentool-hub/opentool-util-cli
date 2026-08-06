@@ -33,6 +33,14 @@ dart compile exe bin/opentool.dart -o build/opentool.exe
 build\opentool.exe --help
 ```
 
+### Local daemon 0.4 integration
+
+Daemon 0.4.0 is not published on pub.dev yet. This checkout declares the
+future `^0.4.0` dependency and uses `pubspec_overrides.yaml` to resolve it from
+`../../opentool-util-daemon`. Keep both repositories at their matching 0.4
+branches and run `dart pub get` before building. Remove the override after
+daemon 0.4.0 is published.
+
 ---
 
 ## 🚀 Usage
@@ -57,15 +65,17 @@ opentool push litevar/file:1.2.3 dist/file-macos-arm64.ots
 opentool push litevar/file:1.2.3 dist/*.ots --linux-abi glibc
 opentool push litevar/file:1.2.3 dist/*.ots --draft --json
 
-# Install an exact published version through the local daemon
+# Register an exact published version through the local daemon
 opentool pull litevar/file:1.2.3
 opentool pull litevar/file:1.2.3 --registry https://www.opentool-hub.com
 ```
 
 `login`, `search`, and `push` access Hub directly and do not require a running
-daemon. `pull` installs the resolved artifact into the local runtime, so it
-requires OpenTool Daemon 0.3.0 or newer. The daemon can run standalone; AgentOS
-is not required for CLI lifecycle commands.
+daemon. `pull` registers the resolved artifact in the local runtime, so this
+CLI requires OpenTool Daemon 0.4.0 with API version 2 and the Artifact Registry
+capabilities. The daemon can run standalone; AgentOS is not required for CLI
+lifecycle commands. Pull progress uses `resolving`, `downloading`, `verifying`,
+`registering`, and `ready` stages.
 
 The default registry is `https://www.opentool-hub.com`. Registry selection
 uses this priority: command argument or `--registry`, `OPENTOOL_REGISTRY`,
@@ -110,14 +120,16 @@ sudo opentool apikey rm <apiKey>               # delete specific API key
 |------------------------------|----------------------------------------------------------------------------------------------------|
 | List registered servers      | `opentool server ls`                                                                               |
 | Build from `Opentoolfile`    | `opentool server build --opentoolfile ./Opentoolfile --name my-server --tag 0.1.0`                 |
-| Remove or retag              | `opentool server rm <serverId>` · `opentool server tag <serverId> <tag>`                           |
-| Install a Hub server         | `opentool pull namespace/name:version [--registry URL]`                                           |
-| Export / import bundles      | `opentool server export <serverId\|name[:tag]> --output ./dist` · `opentool server import --file ./server.ots` |
+| Remove a Server              | `opentool server rm <serverId>`                                                                   |
+| Register a Hub Server        | `opentool pull namespace/name:version [--registry URL]`                                           |
+| Export / import bundles      | `opentool server export <serverId\|namespace/name:version\|name[:version]> --output ./dist` · `opentool server import --file ./server.ots` |
 | Update alias                 | `opentool server alias <serverId> <alias>`                                                         |
 
 Append `--help` after any subcommand for argument details.
 
-The daemon only installs public Hub artifacts. It detects the local platform,
+Server versions are immutable; register, import, or build a different version
+instead of retagging an existing Server. The daemon only pulls public Hub
+artifacts. It detects the local platform,
 downloads and verifies the exact artifact, and reports success only after the
 Server is registered locally. Top-level `opentool push REF [FILE...]` remains
 the authenticated Hub publishing flow; there is no legacy daemon-side
@@ -125,7 +137,7 @@ the authenticated Hub publishing flow; there is no legacy daemon-side
 
 **Build / import / export bundle format**
 - Place `Opentoolfile` in the same directory you pass to `--opentoolfile`; no recursive search is performed.
-- Builds create a single `.ots` under `~/.opentool/servers/` (e.g., `~/.opentool/servers/my-server-<id>.ots`), not a nested `{repo}/{name}/{tag}` folder.
+- Builds commit the `.ots` to the daemon's content-addressed Artifact Registry and create an immutable Server reference.
 - The `.ots` contains `build/` output plus `Opentoolfile.json`; there is no separate `metadata.json`.
 - `server export` writes a `.ots` file (not `.otpkg`); `server import` expects the same layout.
 
@@ -134,7 +146,7 @@ the authenticated Hub publishing flow; there is no legacy daemon-side
 | Action                      | Command                                                                         |
 |-----------------------------|---------------------------------------------------------------------------------|
 | List tool instances         | `opentool tool ls --all 1` · `sudo opentool tool ls --withApiKeys 1`            |
-| Run a server as tool        | `opentool tool run <serverId\|name[:tag]> --hostType 127.0.0.1 --args '["--foo bar"]'` |
+| Run a server as tool        | `opentool tool run <serverId\|namespace/name:version\|name[:version]> --hostType 127.0.0.1 --args '["--foo bar"]'` |
 | Start / stop                | `opentool tool start <toolId>` · `opentool tool stop <toolId>`                  |
 | Call                        | `opentool tool call <toolId> --function add --arguments '{"a":1,"b":2}'`        |
 | Stream call                 | `opentool tool streamCall <toolId> --function add`                              |
@@ -150,13 +162,18 @@ Add `--withApiKeys 1` (requires sudo) to display the daemon-issued API key for e
 |---------------------------------------------------------|--------------------------------------------------------------------------------------------|
 | `opentool servers`                                      | `opentool server ls`                                                                       |
 | `opentool rms <serverId>`                               | `opentool server rm <serverId>`                                                            |
-| `opentool run <serverId\|name[:tag]> [-h 127.0.0.1]`    | `opentool tool run <serverId\|name[:tag]> --hostType 127.0.0.1`                            |
+| `opentool run <serverId\|namespace/name:version\|name[:version]> [-h 127.0.0.1]` | `opentool tool run <serverId\|namespace/name:version\|name[:version]> --hostType 127.0.0.1` |
 | `opentool ps [-a]` (`-a` ⇒ `--all 1`)                   | `opentool tool ls --all 1`                                                                 |
 | `opentool stop <toolId>`                                | `opentool tool stop <toolId>`                                                              |
 | `opentool rm <toolId>`                                  | `opentool tool rm <toolId>`                                                                |
 | `opentool build -t my-server[:tag] [-f ./Opentoolfile]` | `opentool server build --opentoolfile ./Opentoolfile --name my-server --tag <tag\|latest>` |
 | `opentool pull namespace/name:version [--registry URL]` | `opentool server pull namespace/name:version [--registry URL]`                             |
-| `opentool export <serverId\|name[:tag]> [--output ./dist]` | `opentool server export <serverId\|name[:tag]> --output ./dist`                              |
+| `opentool export <serverId\|namespace/name:version\|name[:version]> [--output ./dist]` | `opentool server export <serverId\|namespace/name:version\|name[:version]> --output ./dist` |
 | `opentool import <file>`                                | `opentool server import --file <file>`                                                     |
 
 They expand internally to the full commands above.
+
+For `run` and `export`, a short `name[:version]` reference is accepted only
+when it identifies one Server. Use a Server ID or exact
+`namespace/name:version` when multiple namespaces contain the same name and
+version.

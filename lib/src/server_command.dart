@@ -4,9 +4,12 @@ import 'package:logging/logging.dart';
 import 'package:opentool_cli/src/util/shell_prompt.dart';
 import 'package:opentool_daemon/opentool_daemon_client.dart';
 import 'command.dart';
+import 'daemon_compatibility.dart';
+import 'daemon_error.dart';
 import 'hub/hub_error.dart';
 import 'hub/registry.dart';
 import 'hub/tool_ref.dart';
+import 'server_reference_resolver.dart';
 import 'util/path_util.dart';
 import 'util/logger.dart';
 
@@ -14,7 +17,6 @@ class ServerCommandName {
   static const String list = 'ls';
   static const String build = 'build';
   static const String remove = 'rm';
-  static const String tag = 'tag';
   static const String pull = 'pull';
   static const String export = 'export';
   static const String import = 'import';
@@ -24,8 +26,13 @@ class ServerCommandName {
 class ServerCommand implements Command {
   DaemonClient daemonClient;
   final RegistryResolver? registries;
+  final DaemonCompatibility compatibility;
 
-  ServerCommand(this.daemonClient, {this.registries});
+  ServerCommand(
+    this.daemonClient, {
+    this.registries,
+    DaemonCompatibility? compatibility,
+  }) : compatibility = compatibility ?? DaemonCompatibility(daemonClient);
 
   @override
   String get name => "${CommandName.server}";
@@ -77,6 +84,25 @@ class ServerCommand implements Command {
     final sub = results.command;
     if (sub == null || sub['help'] == true) {
       _printUsage();
+      if (sub == null && results.rest.isNotEmpty) {
+        exitCode = 2;
+      }
+      return;
+    }
+
+    final requiredCapabilities = <String>['artifactRegistryV2'];
+    if (sub.name == ServerCommandName.pull) {
+      requiredCapabilities.add('pullSseV1');
+    }
+    try {
+      await compatibility.require(capabilities: requiredCapabilities);
+    } on DaemonCompatibilityException catch (error) {
+      stderr.writeln('Incompatible OpenTool daemon: $error');
+      exitCode = 1;
+      return;
+    } catch (error) {
+      stderr.writeln('Failed to verify OpenTool daemon compatibility: $error');
+      exitCode = 1;
       return;
     }
 
@@ -89,9 +115,6 @@ class ServerCommand implements Command {
         break;
       case ServerCommandName.remove:
         await _handleRemove(sub);
-        break;
-      case ServerCommandName.tag:
-        await _handleTag(sub);
         break;
       case ServerCommandName.pull:
         await _handlePull(sub);
@@ -138,7 +161,11 @@ class ServerCommand implements Command {
 
   /// opentool server ls
   Future<void> _handleList(ArgResults results) async {
-    List<OpenToolServerDto> serverDtoList = await daemonClient.listServer();
+    final serverDtoList = await _runDaemonOperation(
+      'List Servers',
+      daemonClient.listServer,
+    );
+    if (serverDtoList == null) return;
 
     String title = "id\talias\tregistry\tnamespace\tname\tversion";
     String separator = "===================================";
@@ -269,6 +296,26 @@ class ServerCommand implements Command {
     return error.toString();
   }
 
+  Future<T?> _runDaemonOperation<T>(
+    String label,
+    Future<T> Function() operation,
+  ) async {
+    try {
+      return await operation();
+    } catch (error) {
+      exitCode = 1;
+      final message = formatDaemonError(error);
+      stderr.writeln('$label failed: $message');
+      logger.log(
+        LogModule.server,
+        'operation.error',
+        detail: '$label: $message',
+        level: Level.SEVERE,
+      );
+      return null;
+    }
+  }
+
   /// opentool server rm <server_id>
   Future<void> _handleRemove(ArgResults results) async {
     String? serverId = results.rest.isNotEmpty ? results.rest.first : null;
@@ -279,32 +326,16 @@ class ServerCommand implements Command {
       );
       return;
     }
-    await daemonClient.deleteServer(serverId);
+    final result = await _runDaemonOperation(
+      'Remove Server',
+      () => daemonClient.deleteServer(serverId),
+    );
+    if (result == null) return;
     stdout.writeln('Removed server: $serverId');
     logger.log(
       LogModule.server,
       'remove.success',
       detail: 'serverId: $serverId',
-    );
-  }
-
-  /// opentool server tag <server_id> <tag>
-  Future<void> _handleTag(ArgResults results) async {
-    String? serverId = results.rest.isNotEmpty ? results.rest[0] : null;
-    String? tag = results.rest.length > 1 ? results.rest[1] : null;
-    if (serverId == null || tag == null) {
-      stdout.writeln("❌ Missing <serverId> or <tag>");
-      stdout.writeln(
-        "Usage: ${CommandName.opentool} ${CommandName.server} ${ServerCommandName.tag} <serverId> <tag>",
-      );
-      return;
-    }
-    await daemonClient.tagServer(serverId, tag);
-    stdout.writeln('Tagged server $serverId with tag: $tag');
-    logger.log(
-      LogModule.server,
-      'tag.success',
-      detail: 'serverId: $serverId tag: $tag',
     );
   }
 
@@ -383,7 +414,7 @@ class ServerCommand implements Command {
                 'serverId: ${result.server.id} ref: ${result.server.namespace}/${result.server.name}:${result.server.version}',
           );
         },
-        onInstallError: (PullErrorDto error) {
+        onPullError: (PullErrorDto error) {
           hasErrored = true;
           stderr.writeln(
             'Pull failed [${error.code}]: ${error.message}'
@@ -403,13 +434,15 @@ class ServerCommand implements Command {
     }
   }
 
-  /// opentool server export <server_id|name[:tag]> [--output <folder>]
+  /// opentool server export <serverId|namespace/name:version|name[:version]> [--output <folder>]
   Future<void> _handleExport(ArgResults results) async {
     String? serverArg = results.rest.isNotEmpty ? results.rest.first : null;
     if (serverArg == null) {
-      stdout.writeln("❌ Missing <serverId|name[:tag]>");
       stdout.writeln(
-        "Usage: ${CommandName.opentool} ${CommandName.server} ${ServerCommandName.export} <serverId|name[:tag]> [--output <folder>]",
+        "❌ Missing <serverId|namespace/name:version|name[:version]>",
+      );
+      stdout.writeln(
+        "Usage: ${CommandName.opentool} ${CommandName.server} ${ServerCommandName.export} <serverId|namespace/name:version|name[:version]> [--output <folder>]",
       );
       return;
     }
@@ -417,10 +450,11 @@ class ServerCommand implements Command {
     String absPath = PathUtil.absolute(path);
     final resolvedServerId = await _resolveServerId(serverArg);
     if (resolvedServerId == null) return;
-    ServerIdDto serverIdDto = await daemonClient.exportServer(
-      resolvedServerId,
-      absPath,
+    final serverIdDto = await _runDaemonOperation(
+      'Export Server',
+      () => daemonClient.exportServer(resolvedServerId, absPath),
     );
+    if (serverIdDto == null) return;
     stdout.writeln("Export Finished - id: ${serverIdDto.id}, path: $absPath");
     logger.log(
       LogModule.server,
@@ -434,7 +468,11 @@ class ServerCommand implements Command {
   Future<void> _handleImport(ArgResults results) async {
     String path = results['file'] as String;
     String absPath = PathUtil.absolute(path);
-    OpenToolServerDto serverDto = await daemonClient.importServer(absPath);
+    final serverDto = await _runDaemonOperation(
+      'Import Server',
+      () => daemonClient.importServer(absPath),
+    );
+    if (serverDto == null) return;
     String title = "id\talias\tregistry\tnamespace\tname\tversion";
     String separator = "===================================";
     String line =
@@ -459,10 +497,11 @@ class ServerCommand implements Command {
       return;
     }
 
-    OpenToolServerDto serverDto = await daemonClient.setAliasServer(
-      serverId,
-      newAlias,
+    final serverDto = await _runDaemonOperation(
+      'Update Server alias',
+      () => daemonClient.setAliasServer(serverId, newAlias),
     );
+    if (serverDto == null) return;
     String title = "id\talias\tregistry\tnamespace\tname\tversion";
     String separator = "===================================";
     String line =
@@ -476,22 +515,16 @@ class ServerCommand implements Command {
   }
 
   Future<String?> _resolveServerId(String arg) async {
-    final servers = await daemonClient.listServer();
-
-    final direct = servers.where((s) => s.id == arg);
-    if (direct.isNotEmpty) return direct.first.id;
-
-    final parts = arg.split(':');
-    final name = parts.first;
-    final tag = parts.length > 1 && parts.last.isNotEmpty
-        ? parts.last
-        : NULL_TAG;
-    final match = servers.where((s) => s.name == name && s.version == tag);
-    if (match.isNotEmpty) return match.first.id;
-
-    stderr.writeln(
-      '❌ No server found for "$arg". Use "opentool server ls" to list available servers.',
+    final servers = await _runDaemonOperation(
+      'Resolve Server',
+      daemonClient.listServer,
     );
+    if (servers == null) return null;
+    final resolution = ServerReferenceResolver.resolve(servers, arg);
+    if (resolution.serverId != null) return resolution.serverId;
+
+    exitCode = 1;
+    stderr.writeln('❌ ${resolution.error}');
     logger.log(
       LogModule.server,
       'export.resolve.miss',
@@ -521,7 +554,7 @@ const _serverCommandSpecs = [
       name: 'tag',
       required: false,
       defaultValue: 'latest',
-      description: 'Server tag.',
+      description: 'Server version.',
       example: '--tag 1.0.0',
     ),
   ]),
@@ -531,21 +564,6 @@ const _serverCommandSpecs = [
       required: true,
       isPositional: true,
       description: 'Server ID to remove.',
-    ),
-  ]),
-  SubCommandSpec(ServerCommandName.tag, 'Set tag for an OpenTool Server', [
-    CommandArgumentSpec(
-      name: 'serverId',
-      required: true,
-      isPositional: true,
-      description: 'Server ID to tag.',
-    ),
-    CommandArgumentSpec(
-      name: 'tag',
-      required: true,
-      isPositional: true,
-      description: 'New tag.',
-      example: '1.0.0',
     ),
   ]),
   SubCommandSpec(ServerCommandName.pull, 'Pull OpenTool Server from registry', [
@@ -571,7 +589,8 @@ const _serverCommandSpecs = [
         name: 'id',
         required: true,
         isPositional: true,
-        description: 'Server ID or name[:tag] to export.',
+        description:
+            'Server ID, namespace/name:version, or unique name[:version] to export.',
       ),
       CommandArgumentSpec(
         name: 'output',

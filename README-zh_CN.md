@@ -31,6 +31,13 @@ dart compile exe bin/opentool.dart -o build/opentool.exe
 build\opentool.exe --help
 ```
 
+### 本地 daemon 0.4 联调
+
+daemon 0.4.0 尚未发布到 pub.dev。本工程声明未来正式依赖 `^0.4.0`，并通过
+`pubspec_overrides.yaml` 临时从 `../../opentool-util-daemon` 解析本地包。构建前请
+确保两个仓库都位于匹配的 0.4 分支并执行 `dart pub get`。daemon 0.4.0 发布后删除
+override 即可。
+
 ---
 
 ## 使用
@@ -55,14 +62,16 @@ opentool push litevar/file:1.2.3 dist/file-macos-arm64.ots
 opentool push litevar/file:1.2.3 dist/*.ots --linux-abi glibc
 opentool push litevar/file:1.2.3 dist/*.ots --draft --json
 
-# 通过本地 daemon 安装精确的已发布版本
+# 通过本地 daemon 注册精确的已发布版本
 opentool pull litevar/file:1.2.3
 opentool pull litevar/file:1.2.3 --registry https://www.opentool-hub.com
 ```
 
 `login`、`search` 和 `push` 由 CLI 直接访问 Hub，不要求 daemon 已启动。
-`pull` 会把解析出的 Artifact 安装进本地运行时，因此要求 OpenTool Daemon 0.3.0
-或更高版本。daemon 可以独立运行，使用 CLI 生命周期命令并不要求 AgentOS。
+`pull` 会把解析出的 Artifact 注册进本地运行时。本 CLI 只支持 OpenTool Daemon
+0.4.0，要求 API version 2 以及 Artifact Registry capabilities。daemon 可以独立
+运行，使用 CLI 生命周期命令并不要求 AgentOS。Pull 进度阶段依次为
+`resolving`、`downloading`、`verifying`、`registering` 和 `ready`。
 
 默认 Registry 是 `https://www.opentool-hub.com`。Registry 选择优先级依次为：
 命令位置参数或 `--registry`、`OPENTOOL_REGISTRY`、用户配置中的当前 Registry、
@@ -105,20 +114,22 @@ sudo opentool apikey rm <apiKey>               # 删除指定的 API Key
 |---------------------|----------------------------------------------------------------------------------------------------|
 | 查看已注册 Server        | `opentool server ls`                                                                               |
 | 从 `Opentoolfile` 构建 | `opentool server build --opentoolfile ./Opentoolfile --name my-server --tag 0.1.0`                 |
-| 删除或重新打 tag          | `opentool server rm <serverId>` · `opentool server tag <serverId> <tag>`                           |
-| 安装 Hub Server        | `opentool pull namespace/name:version [--registry URL]`                                           |
-| 导出 / 导入包            | `opentool server export <serverId\|name[:tag]> --output ./dist` · `opentool server import --file ./server.ots` |
+| 删除 Server             | `opentool server rm <serverId>`                                                                   |
+| 注册 Hub Server          | `opentool pull namespace/name:version [--registry URL]`                                           |
+| 导出 / 导入包            | `opentool server export <serverId\|namespace/name:version\|name[:version]> --output ./dist` · `opentool server import --file ./server.ots` |
 | 修改别名                | `opentool server alias <serverId> <alias>`                                                         |
 
 所有子命令都可追加 `--help` 查看完整参数说明。
 
-daemon 会检测本机平台、下载并校验精确 Artifact，只有 Server 完成本地注册后才报告
+Server version 不可变；如需其他版本，应重新注册、导入或构建，而不是修改已有
+Server 的 tag。daemon 会检测本机平台、下载并校验精确 Artifact，只有 Server
+完成本地注册后才报告
 成功。顶层 `opentool push REF [FILE...]` 仍是需要认证的 Hub `.ots` 发布流程；旧的
 daemon 端 `server push` 已删除。
 
 **构建 / 导入 / 导出包格式说明**
 - `--opentoolfile` 只会在同级目录查找 `Opentoolfile`，不会递归向下搜索。
-- 构建会在 `~/.opentool/servers/` 下生成单个 `.ots`（如 `~/.opentool/servers/my-server-<id>.ots`），不会创建 `{repo}/{name}/{tag}` 级联目录。
+- 构建会把 `.ots` 提交到 daemon 的 content-addressed Artifact Registry，并创建不可变的 Server reference。
 - `.ots` 解压后只有 `build/` 与 `Opentoolfile.json`，不会生成额外的 `metadata.json`。
 - `server export` 输出 `.ots`（而非 `.otpkg`），`server import` 也按同样结构读取。
 
@@ -127,7 +138,7 @@ daemon 端 `server push` 已删除。
 | 操作                     | 命令                                                                              |
 |------------------------|---------------------------------------------------------------------------------|
 | 查看 Tool 实例             | `opentool tool ls --all 1` · `sudo opentool tool ls --withApiKeys 1`            |
-| 直接运行 Server            | `opentool tool run <serverId\|name[:tag]> --hostType 127.0.0.1 --args '["--foo bar"]'` |
+| 直接运行 Server            | `opentool tool run <serverId\|namespace/name:version\|name[:version]> --hostType 127.0.0.1 --args '["--foo bar"]'` |
 | 启动 / 停止                | `opentool tool start <toolId>` · `opentool tool stop <toolId>`                  |
 | 调用函数                   | `opentool tool call <toolId> --function add --arguments '{"a":1,"b":2}'`        |
 | 流式调用                   | `opentool tool streamCall <toolId> --function add`                              |
@@ -143,13 +154,17 @@ daemon 端 `server push` 已删除。
 |---------------------------------------------------------|--------------------------------------------------------------------------------------------|
 | `opentool servers`                                      | `opentool server ls`                                                                       |
 | `opentool rms <serverId>`                               | `opentool server rm <serverId>`                                                            |
-| `opentool run <serverId\|name[:tag]> [-h 127.0.0.1]`    | `opentool tool run <serverId\|name[:tag]> --hostType 127.0.0.1`                            |
+| `opentool run <serverId\|namespace/name:version\|name[:version]> [-h 127.0.0.1]` | `opentool tool run <serverId\|namespace/name:version\|name[:version]> --hostType 127.0.0.1` |
 | `opentool ps [-a]`（`-a` ⇒ `--all 1`）                    | `opentool tool ls --all 1`                                                                 |
 | `opentool stop <toolId>`                                | `opentool tool stop <toolId>`                                                              |
 | `opentool rm <toolId>`                                  | `opentool tool rm <toolId>`                                                                |
 | `opentool build -t my-server[:tag] [-f ./Opentoolfile]` | `opentool server build --opentoolfile ./Opentoolfile --name my-server --tag <tag\|latest>` |
 | `opentool pull namespace/name:version [--registry URL]` | `opentool server pull namespace/name:version [--registry URL]`                             |
-| `opentool export <serverId\|name[:tag]> [--output ./dist]` | `opentool server export <serverId\|name[:tag]> --output ./dist`                              |
+| `opentool export <serverId\|namespace/name:version\|name[:version]> [--output ./dist]` | `opentool server export <serverId\|namespace/name:version\|name[:version]> --output ./dist` |
 | `opentool import <file>`                                | `opentool server import --file <file>`                                                     |
 
 CLI 会在内部展开成表格右侧的完整指令。
+
+`run` 和 `export` 只有在 `name[:version]` 能唯一定位 Server 时才接受简写；如果多个
+namespace 中存在同名同版本 Server，请使用 Server ID 或完整的
+`namespace/name:version`。

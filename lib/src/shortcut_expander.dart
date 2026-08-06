@@ -12,7 +12,8 @@ import 'tool_command.dart';
 /// opentool build [-f|-t ...] -> opentool server build --opentoolfile --name --tag
 /// opentool pull namespace/name:version -> opentool server pull namespace/name:version
 /// opentool push REF FILE...  -> Hub publish flow (not expanded)
-/// opentool export <serverId|name[:tag]> -> opentool server export <serverId|name[:tag]> [--output]
+/// opentool export <serverId|namespace/name:version|name[:version]>
+///   -> opentool server export <reference> [--output]
 /// opentool import <file>     -> opentool server import --file <file>
 /// ```
 

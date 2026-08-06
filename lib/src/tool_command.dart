@@ -7,6 +7,8 @@ import 'package:opentool_daemon/opentool_daemon_client.dart';
 import 'package:unique_id_dart/unique_id_dart.dart';
 import 'package:opentool_dart/opentool_client.dart';
 import 'command.dart';
+import 'daemon_compatibility.dart';
+import 'server_reference_resolver.dart';
 import 'util/logger.dart';
 import 'util/sudo_helper.dart';
 
@@ -22,13 +24,27 @@ class ToolCommandName {
   static const String alias = 'alias';
 }
 
+String formatToolServerLabel(ToolServerDto? server, String status) {
+  if (server != null) {
+    return '${server.namespace}/${server.name}:${server.version}';
+  }
+  return status == 'notRunning'
+      ? 'unknown/unknown:unknown'
+      : 'unresolved/unresolved:unresolved';
+}
+
 class ToolCommand implements Command {
   DaemonClient daemonClient;
   final SudoHelper _sudoHelper;
+  final DaemonCompatibility compatibility;
   String? _cachedDaemonApiKey;
 
-  ToolCommand(this.daemonClient, {SudoHelper? sudoHelper})
-    : _sudoHelper = sudoHelper ?? SudoHelper();
+  ToolCommand(
+    this.daemonClient, {
+    SudoHelper? sudoHelper,
+    DaemonCompatibility? compatibility,
+  }) : _sudoHelper = sudoHelper ?? SudoHelper(),
+       compatibility = compatibility ?? DaemonCompatibility(daemonClient);
 
   @override
   String get name => "${CommandName.tool}";
@@ -79,6 +95,20 @@ class ToolCommand implements Command {
     final sub = results.command;
     if (sub == null || sub['help'] == true) {
       _printUsage();
+      return;
+    }
+
+    try {
+      await compatibility.require(
+        capabilities: const ['artifactRegistryV2', 'toolMaterializationV1'],
+      );
+    } on DaemonCompatibilityException catch (error) {
+      stderr.writeln('Incompatible OpenTool daemon: $error');
+      exitCode = 1;
+      return;
+    } catch (error) {
+      stderr.writeln('Failed to verify OpenTool daemon compatibility: $error');
+      exitCode = 1;
       return;
     }
 
@@ -164,7 +194,7 @@ class ToolCommand implements Command {
       final lineList = tools
           .map(
             (toolDto) =>
-                '${toolDto.id}\t${toolDto.alias}\t${toolDto.status}\t${toolDto.host}\t${toolDto.port}\t${toolDto.apiKey}\t${_formatServerLabel(toolDto.server, toolDto.status)}',
+                '${toolDto.id}\t${toolDto.alias}\t${toolDto.status}\t${toolDto.host}\t${toolDto.port}\t${toolDto.apiKey}\t${formatToolServerLabel(toolDto.server, toolDto.status)}',
           )
           .toList();
       final multiline = lineList.join('\n');
@@ -185,7 +215,7 @@ class ToolCommand implements Command {
     final lineList = toolDtoList
         .map(
           (toolDto) =>
-              '${toolDto.id}\t${toolDto.alias}\t${toolDto.status}\t${toolDto.host}\t${toolDto.port}\t${_formatServerLabel(toolDto.server, toolDto.status)}',
+              '${toolDto.id}\t${toolDto.alias}\t${toolDto.status}\t${toolDto.host}\t${toolDto.port}\t${formatToolServerLabel(toolDto.server, toolDto.status)}',
         )
         .toList();
     final multiline = lineList.join('\n');
@@ -205,15 +235,6 @@ class ToolCommand implements Command {
         normalized == 'true' ||
         normalized == 'yes' ||
         normalized == 'y';
-  }
-
-  String _formatServerLabel(ToolServerDto? server, String status) {
-    if (server != null) {
-      return '${server.repo}:${server.name}:${server.tag}';
-    }
-    return status == 'notRunning'
-        ? 'unknown:unknown:unknown'
-        : 'unresolved:unresolved:unresolved';
   }
 
   Future<String?> _resolveDaemonApiKey() async {
@@ -295,13 +316,13 @@ class ToolCommand implements Command {
     return null;
   }
 
-  /// opentool tool run <server_id|name[:tag]> [--hostType=<hostType>] [--args <json>]
+  /// opentool tool run <serverId|namespace/name:version|name[:version]> [--hostType=<hostType>] [--args <json>]
   Future<void> _handleRun(ArgResults results) async {
     String? serverArg = results.rest.isNotEmpty ? results.rest.first : null;
     if (serverArg == null) {
       stdout.writeln("❌ Missing <serverId>");
       stdout.writeln(
-        "Usage: ${CommandName.opentool} ${CommandName.tool} ${ToolCommandName.run} <serverId|name[:tag]> [--hostType=<hostType>] [--args <json>]",
+        "Usage: ${CommandName.opentool} ${CommandName.tool} ${ToolCommandName.run} <serverId|namespace/name:version|name[:version]> [--hostType=<hostType>] [--args <json>]",
       );
       return;
     }
@@ -351,6 +372,7 @@ class ToolCommand implements Command {
       StackTrace stackTrace, {
       String? resolvedId,
     }) {
+      exitCode = 1;
       final message = _formatSseError(error);
       stderr.writeln('Run failed: $message');
       logger.log(
@@ -378,6 +400,7 @@ class ToolCommand implements Command {
       }
       final error = result.error?.trim();
       if (error != null && error.isNotEmpty) {
+        exitCode = 1;
         stderr.writeln(error);
       } else {
         stdout.writeln(
@@ -398,23 +421,11 @@ class ToolCommand implements Command {
 
   Future<String?> _resolveServerId(String arg) async {
     final servers = await daemonClient.listServer();
+    final resolution = ServerReferenceResolver.resolve(servers, arg);
+    if (resolution.serverId != null) return resolution.serverId;
 
-    // Direct match by id.
-    final direct = servers.where((s) => s.id == arg);
-    if (direct.isNotEmpty) return direct.first.id;
-
-    // Match by name[:tag], default tag=latest.
-    final parts = arg.split(':');
-    final name = parts.first;
-    final tag = parts.length > 1 && parts.last.isNotEmpty
-        ? parts.last
-        : NULL_TAG;
-    final match = servers.where((s) => s.name == name && s.version == tag);
-    if (match.isNotEmpty) return match.first.id;
-
-    stderr.writeln(
-      '❌ No server found for "$arg". Use "opentool server ls" to list available servers.',
-    );
+    exitCode = 1;
+    stderr.writeln('❌ ${resolution.error}');
     logger.log(
       LogModule.tool,
       'run.resolve.miss',
@@ -709,7 +720,8 @@ const _toolCommandSpecs = [
       name: 'server_id',
       required: true,
       isPositional: true,
-      description: 'Server ID to start a tool from.',
+      description:
+          'Server ID, namespace/name:version, or unique name[:version].',
     ),
     CommandArgumentSpec(
       name: 'hostType',

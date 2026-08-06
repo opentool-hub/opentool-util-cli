@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:args/args.dart';
+import 'package:dio/dio.dart';
 import 'package:opentool_daemon/opentool_daemon_client.dart';
 import 'package:test/test.dart';
 
@@ -26,24 +27,14 @@ void main() {
       expect(results.command?.command?.rest, ['server-123']);
     });
 
-    test('parses tag with positional server id and tag', () {
-      final serverCommand = ServerCommand(
-        DaemonClient(host: '127.0.0.1', port: 0),
-      );
-      final top = ArgParser();
-      final serverParser = ArgParser();
-      serverCommand.configure(serverParser);
-      top.addCommand(CommandName.server, serverParser);
+    test('rejects the removed mutable tag command', () async {
+      final serverCommand = ServerCommand(_PullDaemonClient());
+      final parser = ArgParser();
+      serverCommand.configure(parser);
 
-      final results = top.parse([
-        CommandName.server,
-        'tag',
-        'server-123',
-        '1.0.0',
-      ]);
+      await serverCommand.run(parser.parse(['tag', 'server-123', '1.0.0']));
 
-      expect(results.command?.command?.name, 'tag');
-      expect(results.command?.command?.rest, ['server-123', '1.0.0']);
+      expect(exitCode, 2);
     });
 
     test('pull sends an exact Hub reference and resolved registry', () async {
@@ -82,10 +73,10 @@ void main() {
       }
     });
 
-    test('pull maps a daemon install error to a failing exit code', () async {
+    test('pull maps a daemon Pull error to a failing exit code', () async {
       final temp = Directory.systemTemp.createTempSync('opentool-cli-pull-');
       try {
-        final client = _PullDaemonClient(failInstall: true);
+        final client = _PullDaemonClient(failPull: true);
         final command = ServerCommand(
           client,
           registries: RegistryResolver(HubConfigStore(temp)),
@@ -119,14 +110,45 @@ void main() {
         expect(exitCode, 2);
       },
     );
+
+    test('export fails when a short Server reference is ambiguous', () async {
+      final client = _AmbiguousServerDaemonClient();
+      final command = ServerCommand(client);
+      final parser = ArgParser();
+      command.configure(parser);
+
+      await command.run(parser.parse([ServerCommandName.export, 'demo:1.0.0']));
+
+      expect(exitCode, 1);
+      expect(client.exportCalls, 0);
+    });
+
+    test('remove maps a stable daemon policy error to exit code 1', () async {
+      final client = _PolicyErrorDaemonClient();
+      final command = ServerCommand(client);
+      final parser = ArgParser();
+      command.configure(parser);
+
+      await command.run(parser.parse([ServerCommandName.remove, 'srv-1']));
+
+      expect(exitCode, 1);
+    });
   });
 }
 
 class _PullDaemonClient implements DaemonClient {
-  final bool failInstall;
+  final bool failPull;
   PullInfoDto? lastPull;
 
-  _PullDaemonClient({this.failInstall = false});
+  _PullDaemonClient({this.failPull = false});
+
+  @override
+  Future<VersionDto> getVersion() async => VersionDto(
+    name: 'OpenTool Daemon',
+    version: '0.4.0',
+    apiVersion: 2,
+    capabilities: const ['artifactRegistryV2', 'pullSseV1'],
+  );
 
   @override
   Future<void> pullServer(
@@ -134,7 +156,7 @@ class _PullDaemonClient implements DaemonClient {
     required void Function(PullStartDto pullStart) onStart,
     required void Function(PullDownloadDto pullDownload) onDownload,
     required void Function(PullDoneDto result) onDone,
-    required void Function(PullErrorDto error) onInstallError,
+    required void Function(PullErrorDto error) onPullError,
     void Function(Object error, StackTrace stackTrace)? onError,
   }) async {
     lastPull = pullInfo;
@@ -144,8 +166,8 @@ class _PullDaemonClient implements DaemonClient {
         ref: '${pullInfo.namespace}/${pullInfo.name}:${pullInfo.version}',
       ),
     );
-    if (failInstall) {
-      onInstallError(
+    if (failPull) {
+      onPullError(
         PullErrorDto(
           code: 'PLATFORM_NOT_SUPPORTED',
           message: 'No artifact is available for this platform',
@@ -163,10 +185,76 @@ class _PullDaemonClient implements DaemonClient {
           registry: pullInfo.registry,
           namespace: pullInfo.namespace,
           version: pullInfo.version,
-          repo: pullInfo.namespace,
           name: pullInfo.name,
-          tag: pullInfo.version,
         ),
+      ),
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _AmbiguousServerDaemonClient implements DaemonClient {
+  int exportCalls = 0;
+
+  @override
+  Future<VersionDto> getVersion() async => VersionDto(
+    name: 'OpenTool Daemon',
+    version: '0.4.0',
+    apiVersion: 2,
+    capabilities: const ['artifactRegistryV2'],
+  );
+
+  @override
+  Future<List<OpenToolServerDto>> listServer() async => [
+    _server('srv-1', 'litevar'),
+    _server('srv-2', 'other'),
+  ];
+
+  @override
+  Future<ServerIdDto> exportServer(String serverId, String targetPath) async {
+    exportCalls++;
+    return ServerIdDto(id: serverId);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+OpenToolServerDto _server(String id, String namespace) => OpenToolServerDto(
+  id: id,
+  alias: 'demo',
+  registry: 'local',
+  namespace: namespace,
+  name: 'demo',
+  version: '1.0.0',
+);
+
+class _PolicyErrorDaemonClient implements DaemonClient {
+  @override
+  Future<VersionDto> getVersion() async => VersionDto(
+    name: 'OpenTool Daemon',
+    version: '0.4.0',
+    apiVersion: 2,
+    capabilities: const ['artifactRegistryV2'],
+  );
+
+  @override
+  Future<ServerIdDto> deleteServer(String serverId) async {
+    final request = RequestOptions(path: '/servers/$serverId');
+    throw DioException(
+      requestOptions: request,
+      response: Response<dynamic>(
+        requestOptions: request,
+        statusCode: 409,
+        data: const {
+          'error': {
+            'code': 'SERVER_PROTECTED',
+            'message': 'Protected servers can only be changed by their manager',
+            'retryable': false,
+          },
+        },
       ),
     );
   }

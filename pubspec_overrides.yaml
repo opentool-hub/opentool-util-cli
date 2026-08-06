@@ -1,0 +1,3 @@
+dependency_overrides:
+  opentool_daemon:
+    path: ../../opentool-util-daemon

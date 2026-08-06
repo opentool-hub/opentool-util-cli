@@ -1,0 +1,3 @@
+# Command tests assert the process-wide dart:io exitCode. Run test files
+# serially so one file's setup/teardown cannot overwrite another file's result.
+concurrency: 1
