@@ -37,14 +37,25 @@ Future<void> main(List<String> args) async {
       preferSystem: Platform.environment['OPENTOOL_CREDENTIAL_STORE'] != 'file',
     ),
   );
-  final registry = CommandRegistry()
-    ..register(LoginCommand(hubContext))
-    ..register(LogoutCommand(hubContext))
-    ..register(WhoamiCommand(hubContext))
-    ..register(SearchCommand(hubContext))
-    ..register(PushCommand(hubContext))
-    ..register(ServerCommand(daemonClient, registries: hubContext.registries))
-    ..register(ToolCommand(daemonClient));
+  final registry =
+      CommandRegistry(
+          additionalHelpSections: [
+            ManageCommand.helpSection,
+            ShortcutExpander.helpSection,
+          ],
+          helpFooter: const [
+            'Run "opentool server --help" or "opentool tool --help" for subcommands.',
+          ],
+        )
+        ..register(LoginCommand(hubContext))
+        ..register(LogoutCommand(hubContext))
+        ..register(WhoamiCommand(hubContext))
+        ..register(SearchCommand(hubContext))
+        ..register(PushCommand(hubContext))
+        ..register(
+          ServerCommand(daemonClient, registries: hubContext.registries),
+        )
+        ..register(ToolCommand(daemonClient));
 
   await registry.run(effectiveArgs);
 }

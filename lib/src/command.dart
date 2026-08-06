@@ -15,8 +15,29 @@ abstract class Command {
   Future<void> run(ArgResults results);
 }
 
+class CommandHelpEntry {
+  final String usage;
+  final String description;
+
+  const CommandHelpEntry(this.usage, this.description);
+}
+
+class CommandHelpSection {
+  final String title;
+  final List<CommandHelpEntry> entries;
+
+  const CommandHelpSection(this.title, this.entries);
+}
+
 class CommandRegistry {
   final Map<String, Command> _commands = {};
+  final List<CommandHelpSection> additionalHelpSections;
+  final List<String> helpFooter;
+
+  CommandRegistry({
+    this.additionalHelpSections = const [],
+    this.helpFooter = const [],
+  });
 
   void register(Command command) {
     _commands[command.name] = command;
@@ -59,11 +80,51 @@ class CommandRegistry {
   }
 
   void _printHelp(ArgParser parser) {
-    stdout.writeln('Commands:\n');
+    stdout.write(buildHelp());
+  }
+
+  String buildHelp() {
+    final buffer = StringBuffer()
+      ..writeln('Commands:')
+      ..writeln();
     for (final cmd in _commands.values) {
-      stdout.writeln('  ${cmd.name.padRight(12)} ${cmd.description}');
+      buffer.writeln('  ${cmd.name.padRight(12)} ${cmd.description}');
     }
-    stdout.writeln('\nUsage: ${CommandName.opentool} <command> [options]');
+
+    for (final section in additionalHelpSections) {
+      buffer
+        ..writeln()
+        ..writeln('${section.title}:')
+        ..writeln();
+      _writeHelpEntries(buffer, section.entries);
+    }
+
+    buffer
+      ..writeln()
+      ..writeln('Usage: ${CommandName.opentool} <command> [options]');
+
+    if (helpFooter.isNotEmpty) {
+      buffer.writeln();
+      for (final line in helpFooter) {
+        buffer.writeln(line);
+      }
+    }
+
+    return buffer.toString();
+  }
+
+  void _writeHelpEntries(StringBuffer buffer, List<CommandHelpEntry> entries) {
+    var usageWidth = 12;
+    for (final entry in entries) {
+      if (entry.usage.length > usageWidth) {
+        usageWidth = entry.usage.length;
+      }
+    }
+    for (final entry in entries) {
+      buffer.writeln(
+        '  ${entry.usage.padRight(usageWidth + 1)} ${entry.description}',
+      );
+    }
   }
 }
 

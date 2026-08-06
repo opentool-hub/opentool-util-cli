@@ -48,6 +48,48 @@ void main() {
 
       expect(exitCode, 2);
     });
+
+    test('top-level help includes management entries and shortcuts', () {
+      final registry = CommandRegistry(
+        additionalHelpSections: [
+          ManageCommand.helpSection,
+          ShortcutExpander.helpSection,
+        ],
+        helpFooter: const [
+          'Run "opentool server --help" or "opentool tool --help" for subcommands.',
+        ],
+      )..register(_RecordingCommand());
+
+      final help = registry.buildHelp();
+
+      expect(help, contains('Commands:'));
+      expect(help, contains('record'));
+      expect(help, contains('Management:'));
+      expect(help, contains('-v, --version'));
+      expect(help, contains('apikey <subcommand>'));
+      expect(help, contains('Shortcuts:'));
+      for (final shortcut in [
+        'servers',
+        'rms',
+        'run',
+        'ps',
+        'stop',
+        'rm',
+        'build',
+        'pull',
+        'export',
+        'import',
+      ]) {
+        expect(
+          help,
+          contains(
+            RegExp('^  ${RegExp.escape(shortcut)}(?:\\s|\$)', multiLine: true),
+          ),
+        );
+      }
+      expect(help, contains('opentool server --help'));
+      expect(help, contains('opentool tool --help'));
+    });
   });
 }
 

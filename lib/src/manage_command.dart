@@ -21,6 +21,11 @@ class ApiKeyCommandName {
 }
 
 class ManageCommand implements Command {
+  static const helpSection = CommandHelpSection('Management', [
+    CommandHelpEntry('-v, --version', 'Show daemon version'),
+    CommandHelpEntry('apikey <subcommand>', 'Manage daemon API keys (sudo)'),
+  ]);
+
   DaemonClient daemonClient;
   final SudoHelper _sudoHelper;
 
