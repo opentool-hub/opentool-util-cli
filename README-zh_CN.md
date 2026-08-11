@@ -100,13 +100,18 @@ Artifact 错误、`3` 登录错误、`4` Publisher 权限错误、`5` 不可变�
 ### Daemon 管理
 
 ```bash
-opentool --version                 # 输出守护进程版本（JSON）
+opentool --version                 # 输出本地 CLI 版本（JSON；无需 daemon）
+opentool version                   # 输出 CLI/daemon 版本及兼容性（JSON）
 
 # 需要 sudo 权限
 sudo opentool apikey create --name ci-runner   # 生成守护进程 API Key
 sudo opentool apikey ls                        # 查看已创建的 API Key
 sudo opentool apikey rm <apiKey>               # 删除指定的 API Key
 ```
+
+当 daemon 不可用，或没有提供全部 CLI 生命周期命令要求的 API version 与
+capabilities 时，`opentool version` 以状态码 `1` 退出；其 JSON 仍会包含本地
+client 版本和兼容性诊断信息。
 
 ### Server 生命周期（`opentool server <子命令>`）
 

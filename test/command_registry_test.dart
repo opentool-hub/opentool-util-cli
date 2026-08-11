@@ -66,6 +66,10 @@ void main() {
       expect(help, contains('record'));
       expect(help, contains('Management:'));
       expect(help, contains('-v, --version'));
+      expect(
+        help,
+        contains('version              Show CLI and daemon compatibility'),
+      );
       expect(help, contains('apikey <subcommand>'));
       expect(help, contains('Shortcuts:'));
       for (final shortcut in [

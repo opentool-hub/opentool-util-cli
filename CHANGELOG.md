@@ -1,5 +1,10 @@
 ## Unreleased
 
+- make `opentool --version` report the embedded CLI version without requiring
+  a daemon connection
+- add `opentool version` for combined CLI/daemon version and compatibility
+  diagnostics
+
 ## 0.4.0
 
 - infer the publisher namespace for short `TOOL:VERSION` push references when

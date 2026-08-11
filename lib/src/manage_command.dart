@@ -4,12 +4,15 @@ import 'package:args/args.dart';
 import 'package:logging/logging.dart';
 import 'package:opentool_daemon/opentool_daemon_client.dart';
 import 'command.dart';
+import 'daemon_compatibility.dart';
 import 'util/logger.dart';
 import 'util/sudo_helper.dart';
+import 'version.dart';
 
 class ManageCommandName {
   static const String versionShort = '-v';
-  static const String version = '--version';
+  static const String versionFlag = '--version';
+  static const String version = 'version';
   static const String apiKey = 'apikey';
   static const String helpShort = '-h';
   static const String help = '--help';
@@ -23,25 +26,31 @@ class ApiKeyCommandName {
 
 class ManageCommand implements Command {
   static const helpSection = CommandHelpSection('Management', [
-    CommandHelpEntry('-v, --version', 'Show daemon version'),
+    CommandHelpEntry('-v, --version', 'Show CLI version'),
+    CommandHelpEntry('version', 'Show CLI and daemon compatibility'),
     CommandHelpEntry('apikey <subcommand>', 'Manage daemon API keys (sudo)'),
   ]);
 
   DaemonClient daemonClient;
+  final String cliVersion;
   final SudoHelper _sudoHelper;
 
-  ManageCommand(this.daemonClient, {SudoHelper? sudoHelper})
-    : _sudoHelper = sudoHelper ?? SudoHelper();
+  ManageCommand(
+    this.daemonClient, {
+    this.cliVersion = opentoolCliVersion,
+    SudoHelper? sudoHelper,
+  }) : _sudoHelper = sudoHelper ?? SudoHelper();
 
   @override
   String get name => ''; // top-level, not a named command
 
   @override
-  String get description => 'Daemon version and API key management';
+  String get description => 'Version and daemon API key management';
 
   bool supports(String firstArg) {
     return firstArg == ManageCommandName.apiKey ||
         firstArg == ManageCommandName.version ||
+        firstArg == ManageCommandName.versionFlag ||
         firstArg == ManageCommandName.versionShort;
   }
 
@@ -72,9 +81,12 @@ class ManageCommand implements Command {
     final cmd = args.first;
 
     switch (cmd) {
-      case ManageCommandName.version:
+      case ManageCommandName.versionFlag:
       case ManageCommandName.versionShort:
-        await _handleVersion();
+        _handleClientVersion();
+        break;
+      case ManageCommandName.version:
+        await _handleCombinedVersion();
         break;
       case ManageCommandName.apiKey:
         await _handleApiKey(args.skip(1).toList());
@@ -90,7 +102,10 @@ class ManageCommand implements Command {
     stdout.writeln('');
     stdout.writeln('Manage Commands:');
     stdout.writeln(
-      '  ${ManageCommandName.versionShort}, ${ManageCommandName.version}    Show version',
+      '  ${ManageCommandName.versionShort}, ${ManageCommandName.versionFlag}    Show CLI version',
+    );
+    stdout.writeln(
+      '  ${ManageCommandName.version.padRight(17)}Show CLI and daemon compatibility',
     );
     stdout.writeln(
       '  ${ManageCommandName.apiKey} <subcommand>  Manage daemon API keys (sudo)',
@@ -102,14 +117,53 @@ class ManageCommand implements Command {
     );
   }
 
+  Map<String, dynamic> _clientVersionJson() => {
+    'name': opentoolCliName,
+    'version': cliVersion,
+  };
+
   /// opentool -v, --version
-  Future<void> _handleVersion() async {
-    VersionDto versionDto = await daemonClient.getVersion();
-    stdout.writeln(jsonEncode(versionDto.toJson()));
+  void _handleClientVersion() {
+    final result = _clientVersionJson();
+    stdout.writeln(jsonEncode(result));
     logger.log(
       LogModule.manage,
-      'version.result',
-      detail: versionDto.toJson().toString(),
+      'version.client.result',
+      detail: result.toString(),
+    );
+  }
+
+  /// opentool version
+  Future<void> _handleCombinedVersion() async {
+    final result = <String, dynamic>{'client': _clientVersionJson()};
+
+    try {
+      final daemonVersion = await daemonClient.getVersion();
+      final report = DaemonCompatibility.evaluate(
+        daemonVersion,
+        capabilities: DaemonCompatibility.allRequiredCapabilities,
+      );
+      result['daemon'] = daemonVersion.toJson();
+      result['compatibility'] = {'daemonReachable': true, ...report.toJson()};
+      if (!report.compatible) exitCode = 1;
+    } catch (error) {
+      result['daemon'] = null;
+      result['compatibility'] = {
+        'daemonReachable': false,
+        'compatible': false,
+        'minimumApiVersion': DaemonCompatibility.minimumApiVersion,
+        'requiredCapabilities': DaemonCompatibility.allRequiredCapabilities,
+        'missingCapabilities': null,
+        'error': 'Failed to query OpenTool daemon: $error',
+      };
+      exitCode = 1;
+    }
+
+    stdout.writeln(jsonEncode(result));
+    logger.log(
+      LogModule.manage,
+      'version.combined.result',
+      detail: result.toString(),
     );
   }
 

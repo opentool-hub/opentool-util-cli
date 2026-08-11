@@ -106,13 +106,19 @@ verification, and `7` temporary Hub/OSS/network failure.
 ### Daemon management
 
 ```bash
-opentool --version                 # fetch daemon version (JSON)
+opentool --version                 # show the local CLI version (JSON; no daemon required)
+opentool version                   # show CLI/daemon versions and compatibility (JSON)
 
 # requires sudo privileges
 sudo opentool apikey create --name ci-runner   # create daemon API key
 sudo opentool apikey ls                        # list API keys with metadata
 sudo opentool apikey rm <apiKey>               # delete specific API key
 ```
+
+`opentool version` exits with status `1` when the daemon is unavailable or
+does not provide the API version and capabilities required by all CLI
+lifecycle commands. Its JSON output still includes the local client version
+and diagnostic compatibility details.
 
 ### Server lifecycle (`opentool server <subcommand>`)
 
