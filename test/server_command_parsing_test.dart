@@ -133,6 +133,23 @@ void main() {
 
       expect(exitCode, 1);
     });
+
+    test('remove reports when a shared artifact is retained', () async {
+      final client = _DeleteDaemonClient(artifactRemoved: false);
+      final command = ServerCommand(client);
+      final parser = ArgParser();
+      command.configure(parser);
+      final capturedOut = _RecordingStdout();
+
+      await IOOverrides.runZoned(
+        () => command.run(parser.parse([ServerCommandName.remove, 'srv-1'])),
+        stdout: () => capturedOut,
+      );
+
+      expect(client.deleteCalls, 1);
+      expect(capturedOut.contents, contains('artifact retained'));
+      expect(exitCode, 0);
+    });
   });
 }
 
@@ -145,7 +162,7 @@ class _PullDaemonClient implements DaemonClient {
   @override
   Future<VersionDto> getVersion() async => VersionDto(
     name: 'OpenTool Daemon',
-    version: '0.4.0',
+    version: '0.5.0',
     apiVersion: 2,
     capabilities: const ['artifactRegistryV2', 'pullSseV1'],
   );
@@ -201,7 +218,7 @@ class _AmbiguousServerDaemonClient implements DaemonClient {
   @override
   Future<VersionDto> getVersion() async => VersionDto(
     name: 'OpenTool Daemon',
-    version: '0.4.0',
+    version: '0.5.0',
     apiVersion: 2,
     capabilities: const ['artifactRegistryV2'],
   );
@@ -235,13 +252,13 @@ class _PolicyErrorDaemonClient implements DaemonClient {
   @override
   Future<VersionDto> getVersion() async => VersionDto(
     name: 'OpenTool Daemon',
-    version: '0.4.0',
+    version: '0.5.0',
     apiVersion: 2,
     capabilities: const ['artifactRegistryV2'],
   );
 
   @override
-  Future<ServerIdDto> deleteServer(String serverId) async {
+  Future<ServerDeleteResultDto> deleteServerDetailed(String serverId) async {
     final request = RequestOptions(path: '/servers/$serverId');
     throw DioException(
       requestOptions: request,
@@ -258,6 +275,49 @@ class _PolicyErrorDaemonClient implements DaemonClient {
       ),
     );
   }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _DeleteDaemonClient implements DaemonClient {
+  final bool artifactRemoved;
+  int deleteCalls = 0;
+
+  _DeleteDaemonClient({required this.artifactRemoved});
+
+  @override
+  Future<VersionDto> getVersion() async => VersionDto(
+    name: 'OpenTool Daemon',
+    version: '0.5.0',
+    apiVersion: 2,
+    capabilities: const ['artifactRegistryV2'],
+  );
+
+  @override
+  Future<ServerDeleteResultDto> deleteServerDetailed(String serverId) async {
+    deleteCalls++;
+    return ServerDeleteResultDto(
+      id: serverId,
+      serverId: serverId,
+      artifactRemoved: artifactRemoved,
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _RecordingStdout implements Stdout {
+  final StringBuffer _buffer = StringBuffer();
+
+  String get contents => _buffer.toString();
+
+  @override
+  void write(Object? object) => _buffer.write(object);
+
+  @override
+  void writeln([Object? object = '']) => _buffer.writeln(object);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

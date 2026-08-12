@@ -1,8 +1,13 @@
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
+import 'package:opentool_daemon/opentool_daemon_client.dart';
 
 String formatDaemonError(Object error) {
+  if (error is DaemonApiException) {
+    final status = error.statusCode == null ? '' : 'HTTP ${error.statusCode} ';
+    return '$status[${error.code}] ${error.message}';
+  }
   if (error is! DioException) return error.toString();
 
   final status = error.response?.statusCode;

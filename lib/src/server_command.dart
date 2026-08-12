@@ -285,6 +285,7 @@ class ServerCommand implements Command {
   }
 
   String _formatSseError(Object error) {
+    if (error is DaemonApiException) return formatDaemonError(error);
     if (error is SocketException) {
       return 'OpenTool daemon is not reachable at '
           '${daemonClient.host}:${daemonClient.port}. Start AgentOS or opentoold, then retry.';
@@ -328,10 +329,13 @@ class ServerCommand implements Command {
     }
     final result = await _runDaemonOperation(
       'Remove Server',
-      () => daemonClient.deleteServer(serverId),
+      () => daemonClient.deleteServerDetailed(serverId),
     );
     if (result == null) return;
-    stdout.writeln('Removed server: $serverId');
+    final artifactMessage = result.artifactRemoved
+        ? 'artifact removed'
+        : 'artifact retained because it is still referenced';
+    stdout.writeln('Removed server: $serverId ($artifactMessage)');
     logger.log(
       LogModule.server,
       'remove.success',

@@ -33,14 +33,6 @@ dart compile exe bin/opentool.dart -o build/opentool.exe
 build\opentool.exe --help
 ```
 
-### Local daemon 0.4 integration
-
-Daemon 0.4.0 is not published on pub.dev yet. This checkout declares the
-future `^0.4.0` dependency and uses `pubspec_overrides.yaml` to resolve it from
-`../../opentool-util-daemon`. Keep both repositories at their matching 0.4
-branches and run `dart pub get` before building. Remove the override after
-daemon 0.4.0 is published.
-
 ---
 
 ## 🚀 Usage
@@ -72,10 +64,16 @@ opentool pull litevar/file:1.2.3 --registry https://www.opentool-hub.com
 
 `login`, `search`, and `push` access Hub directly and do not require a running
 daemon. `pull` registers the resolved artifact in the local runtime, so this
-CLI requires OpenTool Daemon 0.4.0 with API version 2 and the Artifact Registry
-capabilities. The daemon can run standalone; AgentOS is not required for CLI
-lifecycle commands. Pull progress uses `resolving`, `downloading`, `verifying`,
-`registering`, and `ready` stages.
+CLI requires OpenTool Daemon 0.5.0 with API version 2 and the
+`artifactRegistryV2`, `pullSseV1`, `startToolTerminalV1`, and
+`toolMaterializationV1` capabilities. The daemon can run standalone; AgentOS
+is not required for CLI lifecycle commands. Pull progress uses `resolving`,
+`downloading`, `verifying`, `registering`, and `ready` stages.
+
+`opentool tool start` follows the daemon 0.5 terminal protocol directly: the
+command completes only after `DONE`, and `ERROR` or a stream that closes before
+a terminal event produces a non-zero exit status. Startup stdout and stderr are
+forwarded while the CLI waits for the terminal event.
 
 The default registry is `https://www.opentool-hub.com`. Registry selection
 uses this priority: command argument or `--registry`, `OPENTOOL_REGISTRY`,

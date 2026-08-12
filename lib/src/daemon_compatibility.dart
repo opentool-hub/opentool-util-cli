@@ -49,6 +49,7 @@ class DaemonCompatibility {
   static const List<String> allRequiredCapabilities = [
     'artifactRegistryV2',
     'pullSseV1',
+    'startToolTerminalV1',
     'toolMaterializationV1',
   ];
 

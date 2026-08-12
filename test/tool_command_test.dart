@@ -76,6 +76,57 @@ void main() {
 
     expect(exitCode, 1);
   });
+
+  test('tool start forwards output and waits for terminal success', () async {
+    final client = _StartDaemonClient();
+    final command = ToolCommand(client);
+    final parser = ArgParser();
+    command.configure(parser);
+    final capturedOut = _RecordingStdout();
+    final capturedErr = _RecordingStdout();
+
+    await IOOverrides.runZoned(
+      () => command.run(parser.parse([ToolCommandName.start, 'tool-1'])),
+      stdout: () => capturedOut,
+      stderr: () => capturedErr,
+    );
+
+    expect(client.startCalls, 1);
+    expect(client.timeoutSeconds, -1);
+    expect(capturedOut.contents, contains('  starting tool  '));
+    expect(capturedErr.contents, contains('  startup warning  '));
+    expect(exitCode, 0);
+  });
+
+  test('tool start returns a failing exit code on terminal error', () async {
+    final client = _StartDaemonClient(fail: true);
+    final command = ToolCommand(client);
+    final parser = ArgParser();
+    command.configure(parser);
+    final capturedOut = _RecordingStdout();
+    final capturedErr = _RecordingStdout();
+
+    await IOOverrides.runZoned(
+      () => command.run(parser.parse([ToolCommandName.start, 'tool-1'])),
+      stdout: () => capturedOut,
+      stderr: () => capturedErr,
+    );
+
+    expect(exitCode, 1);
+    expect(capturedErr.contents, contains('[TOOL_START_FAILED] boom'));
+  });
+
+  test('tool start requires the terminal capability', () async {
+    final client = _StartDaemonClient(includeTerminalCapability: false);
+    final command = ToolCommand(client);
+    final parser = ArgParser();
+    command.configure(parser);
+
+    await command.run(parser.parse([ToolCommandName.start, 'tool-1']));
+
+    expect(exitCode, 1);
+    expect(client.startCalls, 0);
+  });
 }
 
 class _FakeDaemonClient implements DaemonClient {
@@ -85,7 +136,7 @@ class _FakeDaemonClient implements DaemonClient {
   @override
   Future<VersionDto> getVersion() async => VersionDto(
     name: 'OpenTool Daemon',
-    version: '0.4.0',
+    version: '0.5.0',
     apiVersion: 2,
     capabilities: const ['artifactRegistryV2', 'toolMaterializationV1'],
   );
@@ -135,7 +186,7 @@ class _RunDaemonClient implements DaemonClient {
   @override
   Future<VersionDto> getVersion() async => VersionDto(
     name: 'OpenTool Daemon',
-    version: '0.4.0',
+    version: '0.5.0',
     apiVersion: 2,
     capabilities: const ['artifactRegistryV2', 'toolMaterializationV1'],
   );
@@ -154,6 +205,74 @@ class _RunDaemonClient implements DaemonClient {
     if (throwOnRun) throw StateError('daemon request failed');
     return CommandResultDto(command: 'run', error: resultError);
   }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _StartDaemonClient implements DaemonClient {
+  final bool fail;
+  final bool includeTerminalCapability;
+  int startCalls = 0;
+  int? timeoutSeconds;
+
+  _StartDaemonClient({
+    this.fail = false,
+    this.includeTerminalCapability = true,
+  });
+
+  @override
+  Future<VersionDto> getVersion() async => VersionDto(
+    name: 'OpenTool Daemon',
+    version: '0.5.0',
+    apiVersion: 2,
+    capabilities: [
+      'artifactRegistryV2',
+      'toolMaterializationV1',
+      if (includeTerminalCapability) 'startToolTerminalV1',
+    ],
+  );
+
+  @override
+  Future<void> startTool(
+    String toolId, {
+    required void Function(CommandResultDto commandOutput) onData,
+    required void Function(CommandResultDto commandError) onError,
+    void Function(Object error, StackTrace stackTrace)? onStreamError,
+    int timeoutSeconds = -1,
+  }) async {
+    startCalls++;
+    this.timeoutSeconds = timeoutSeconds;
+    onData(CommandResultDto(command: 'startTool', output: '  starting tool  '));
+    onData(
+      CommandResultDto(command: 'startTool', error: '  startup warning  '),
+    );
+    if (!fail) return;
+
+    final result = CommandResultDto(command: 'startTool', error: 'boom');
+    onError(result);
+    throw DaemonApiException(
+      code: 'TOOL_START_FAILED',
+      message: result.error!,
+      retryable: false,
+      details: result.toJson(),
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _RecordingStdout implements Stdout {
+  final StringBuffer _buffer = StringBuffer();
+
+  String get contents => _buffer.toString();
+
+  @override
+  void write(Object? object) => _buffer.write(object);
+
+  @override
+  void writeln([Object? object = '']) => _buffer.writeln(object);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

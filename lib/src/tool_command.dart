@@ -8,6 +8,7 @@ import 'package:unique_id_dart/unique_id_dart.dart';
 import 'package:opentool_dart/opentool_client.dart';
 import 'command.dart';
 import 'daemon_compatibility.dart';
+import 'daemon_error.dart';
 import 'server_reference_resolver.dart';
 import 'util/logger.dart';
 import 'util/sudo_helper.dart';
@@ -99,9 +100,12 @@ class ToolCommand implements Command {
     }
 
     try {
-      await compatibility.require(
-        capabilities: const ['artifactRegistryV2', 'toolMaterializationV1'],
-      );
+      final requiredCapabilities = <String>[
+        'artifactRegistryV2',
+        'toolMaterializationV1',
+        if (sub.name == ToolCommandName.start) 'startToolTerminalV1',
+      ];
+      await compatibility.require(capabilities: requiredCapabilities);
     } on DaemonCompatibilityException catch (error) {
       stderr.writeln('Incompatible OpenTool daemon: $error');
       exitCode = 1;
@@ -446,6 +450,7 @@ class ToolCommand implements Command {
       return;
     }
     void reportError(Object error, StackTrace stackTrace) {
+      exitCode = 1;
       final message = _formatSseError(error);
       stderr.writeln('Start failed: $message');
       logger.log(
@@ -460,13 +465,16 @@ class ToolCommand implements Command {
       await daemonClient.startTool(
         tool_id,
         onData: (CommandResultDto result) {
-          stdout.writeln(result.output);
+          final output = result.output;
+          if (output != null && output.trim().isNotEmpty) {
+            stdout.writeln(output);
+          }
+          final error = result.error;
+          if (error != null && error.trim().isNotEmpty) {
+            stderr.writeln(error);
+          }
         },
-        onError: (CommandResultDto result) {
-          stderr.writeln(result.error);
-        },
-        onStreamError: reportError,
-        timeoutSeconds: 5,
+        onError: (_) {},
       );
     } on SseRequestException catch (error, stackTrace) {
       reportError(error, stackTrace);
@@ -660,6 +668,7 @@ class ToolCommand implements Command {
   }
 
   String _formatSseError(Object error) {
+    if (error is DaemonApiException) return formatDaemonError(error);
     if (error is SocketException) {
       return 'OpenTool daemon is not reachable at '
           '${daemonClient.host}:${daemonClient.port}. Start AgentOS or opentoold, then retry.';

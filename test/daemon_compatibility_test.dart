@@ -80,7 +80,7 @@ class _VersionDaemonClient implements DaemonClient {
   @override
   Future<VersionDto> getVersion() async => VersionDto(
     name: 'OpenTool Daemon',
-    version: apiVersion >= 2 ? '0.4.0' : '0.3.0',
+    version: apiVersion >= 2 ? '0.5.0' : '0.3.0',
     apiVersion: apiVersion,
     capabilities: capabilities,
   );

@@ -1,5 +1,9 @@
 ## Unreleased
 
+## 0.5.0
+
+- adopt daemon 0.5 terminal Tool start, detailed Server deletion, and public
+  structured errors
 - make `opentool --version` report the embedded CLI version without requiring
   a daemon connection
 - add `opentool version` for combined CLI/daemon version and compatibility

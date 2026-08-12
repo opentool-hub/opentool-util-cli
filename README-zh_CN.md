@@ -31,13 +31,6 @@ dart compile exe bin/opentool.dart -o build/opentool.exe
 build\opentool.exe --help
 ```
 
-### 本地 daemon 0.4 联调
-
-daemon 0.4.0 尚未发布到 pub.dev。本工程声明未来正式依赖 `^0.4.0`，并通过
-`pubspec_overrides.yaml` 临时从 `../../opentool-util-daemon` 解析本地包。构建前请
-确保两个仓库都位于匹配的 0.4 分支并执行 `dart pub get`。daemon 0.4.0 发布后删除
-override 即可。
-
 ---
 
 ## 使用
@@ -69,9 +62,14 @@ opentool pull litevar/file:1.2.3 --registry https://www.opentool-hub.com
 
 `login`、`search` 和 `push` 由 CLI 直接访问 Hub，不要求 daemon 已启动。
 `pull` 会把解析出的 Artifact 注册进本地运行时。本 CLI 只支持 OpenTool Daemon
-0.4.0，要求 API version 2 以及 Artifact Registry capabilities。daemon 可以独立
+0.5.0，要求 API version 2 以及 `artifactRegistryV2`、`pullSseV1`、
+`startToolTerminalV1`、`toolMaterializationV1` capabilities。daemon 可以独立
 运行，使用 CLI 生命周期命令并不要求 AgentOS。Pull 进度阶段依次为
 `resolving`、`downloading`、`verifying`、`registering` 和 `ready`。
+
+`opentool tool start` 直接遵循 daemon 0.5 的终态协议：仅在收到 `DONE` 后完成；
+收到 `ERROR` 或流在终态事件前关闭时，以非零状态码退出。CLI 等待终态期间会
+分别转发启动进程的 stdout 和 stderr。
 
 默认 Registry 是 `https://www.opentool-hub.com`。Registry 选择优先级依次为：
 命令位置参数或 `--registry`、`OPENTOOL_REGISTRY`、用户配置中的当前 Registry、

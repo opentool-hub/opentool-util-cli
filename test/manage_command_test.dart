@@ -67,11 +67,12 @@ void main() {
       'client': {'name': 'opentool-cli', 'version': '1.2.3'},
       'daemon': {
         'name': 'opentool-daemon',
-        'version': '0.4.0',
+        'version': '0.5.0',
         'apiVersion': 2,
         'capabilities': [
           'artifactRegistryV2',
           'pullSseV1',
+          'startToolTerminalV1',
           'toolMaterializationV1',
         ],
       },
@@ -82,6 +83,7 @@ void main() {
         'requiredCapabilities': [
           'artifactRegistryV2',
           'pullSseV1',
+          'startToolTerminalV1',
           'toolMaterializationV1',
         ],
         'missingCapabilities': <dynamic>[],
@@ -132,6 +134,7 @@ void main() {
     expect(compatibility['compatible'], isFalse);
     expect(compatibility['missingCapabilities'], [
       'pullSseV1',
+      'startToolTerminalV1',
       'toolMaterializationV1',
     ]);
     expect(exitCode, 1);
@@ -152,11 +155,12 @@ class _FakeDaemonClient implements DaemonClient {
     getVersionCalls += 1;
     return VersionDto(
       name: 'opentool-daemon',
-      version: '0.4.0',
+      version: '0.5.0',
       apiVersion: 2,
       capabilities: const [
         'artifactRegistryV2',
         'pullSseV1',
+        'startToolTerminalV1',
         'toolMaterializationV1',
       ],
     );
