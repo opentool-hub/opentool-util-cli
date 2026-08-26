@@ -269,6 +269,42 @@ class HubClient {
     return HubArtifact.fromJson(response.json);
   }
 
+  Future<ArtifactAppendUpload> beginArtifactAppend({
+    required String namespace,
+    required String name,
+    required String version,
+    required String idempotencyKey,
+    required List<Map<String, Object?>> artifacts,
+  }) async {
+    final response = await request(
+      'POST',
+      '/v1/publisher/tools/${Uri.encodeComponent(namespace)}/'
+          '${Uri.encodeComponent(name)}/versions/'
+          '${Uri.encodeComponent(version)}/artifact-additions',
+      body: {'artifacts': artifacts},
+      headers: {'Idempotency-Key': idempotencyKey},
+      expected: const {201},
+    );
+    return ArtifactAppendUpload.fromJson(response.json);
+  }
+
+  Future<HubVersion> commitArtifactAppend(String operationId) async {
+    final response = await request(
+      'POST',
+      '/v1/publisher/artifact-additions/'
+          '${Uri.encodeComponent(operationId)}/commit',
+    );
+    return HubVersion.fromJson(response.json);
+  }
+
+  Future<void> abortArtifactAppend(String operationId) async {
+    await request(
+      'DELETE',
+      '/v1/publisher/artifact-additions/${Uri.encodeComponent(operationId)}',
+      expected: const {204},
+    );
+  }
+
   Future<HubVersion> publish(
     String namespace,
     String name,

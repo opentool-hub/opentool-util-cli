@@ -45,6 +45,8 @@ class PushCommand implements Command {
         'linux-abi',
         defaultsTo: 'glibc',
         allowed: const ['glibc', 'musl'],
+        help:
+            'Deprecated fallback option; legacy Linux manifests always default to glibc',
       )
       ..addFlag(
         'draft',
@@ -69,7 +71,7 @@ class PushCommand implements Command {
         'Usage: opentool push [NAMESPACE/]TOOL:VERSION [FILE...] '
         '[--namespace NAMESPACE] [--registry URL] '
         '[--release-notes TEXT|--release-notes-file FILE] '
-        '[--linux-abi glibc|musl] [--draft] [--max-concurrent 1..8] '
+        '[--draft] [--max-concurrent 1..8] '
         '[--quiet] [--json]',
       );
       return;
@@ -181,13 +183,23 @@ class PushCommand implements Command {
         context.out.writeln('Artifacts:       ${result.artifactCount}');
       } else {
         context.out.writeln(
-          result.alreadyPublished ? 'Already published:' : 'Published:',
+          result.alreadyPublished
+              ? 'Already published:'
+              : result.appendedPlatforms > 0
+              ? 'Platforms appended:'
+              : 'Published:',
         );
         context.out.writeln('  ${result.reference}');
+        if (result.versionRevision != null) {
+          context.out.writeln('Version revision: ${result.versionRevision}');
+        }
         context.out.writeln(
           'Version digest:   ${result.versionDigest ?? '<missing>'}',
         );
         context.out.writeln('Artifacts:        ${result.artifactCount}');
+        if (result.appendedPlatforms > 0) {
+          context.out.writeln('Platforms added: ${result.appendedPlatforms}');
+        }
         context.out.writeln('Recommended:      ${result.reference.version}');
       }
     });

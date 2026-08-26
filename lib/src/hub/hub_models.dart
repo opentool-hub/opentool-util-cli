@@ -175,6 +175,7 @@ class HubArtifact {
   final int size;
   final String digest;
   final String status;
+  final int? addedRevision;
 
   const HubArtifact({
     required this.id,
@@ -185,6 +186,7 @@ class HubArtifact {
     required this.size,
     required this.digest,
     required this.status,
+    this.addedRevision,
   });
 
   factory HubArtifact.fromJson(Object? value) {
@@ -198,6 +200,9 @@ class HubArtifact {
       size: _integer(json, 'size', 'artifact'),
       digest: _string(json, 'digest', 'artifact'),
       status: json['status'] is String ? json['status'] as String : 'uploading',
+      addedRevision: json['addedRevision'] is int
+          ? json['addedRevision'] as int
+          : null,
     );
   }
 
@@ -212,6 +217,7 @@ class HubArtifact {
     'size': size,
     'digest': digest,
     'status': status,
+    if (addedRevision != null) 'addedRevision': addedRevision,
   };
 }
 
@@ -220,6 +226,7 @@ class HubVersion {
   final String version;
   final String status;
   final String? digest;
+  final int? revision;
   final List<HubArtifact> artifacts;
 
   const HubVersion({
@@ -227,6 +234,7 @@ class HubVersion {
     required this.version,
     required this.status,
     required this.digest,
+    required this.revision,
     required this.artifacts,
   });
 
@@ -237,6 +245,7 @@ class HubVersion {
       version: _string(json, 'version', 'tool version'),
       status: _string(json, 'status', 'tool version'),
       digest: json['digest'] is String ? json['digest'] as String : null,
+      revision: json['revision'] is int ? json['revision'] as int : null,
       artifacts: _list(
         json['artifacts'],
         'tool version artifacts',
@@ -249,6 +258,7 @@ class HubVersion {
     'version': version,
     'status': status,
     if (digest != null) 'digest': digest,
+    if (revision != null) 'revision': revision,
     'artifacts': artifacts.map((item) => item.toJson()).toList(),
   };
 }
@@ -456,6 +466,90 @@ class ArtifactUpload {
     return ArtifactUpload(
       HubArtifact.fromJson(json['artifact']),
       UploadAuthorization.fromJson(json['upload']),
+    );
+  }
+}
+
+class HubPlatform {
+  final String os;
+  final String arch;
+  final String abi;
+
+  const HubPlatform({required this.os, required this.arch, required this.abi});
+
+  factory HubPlatform.fromJson(Object? value) {
+    final json = _map(value, 'platform');
+    return HubPlatform(
+      os: _string(json, 'os', 'platform'),
+      arch: _string(json, 'arch', 'platform'),
+      abi: _string(json, 'abi', 'platform'),
+    );
+  }
+}
+
+class ArtifactAppendOperation {
+  final String? id;
+  final String status;
+  final int baseRevision;
+  final int? committedRevision;
+  final String? versionDigest;
+  final List<HubArtifact> artifacts;
+  final List<HubPlatform> unchanged;
+
+  const ArtifactAppendOperation({
+    required this.id,
+    required this.status,
+    required this.baseRevision,
+    required this.committedRevision,
+    required this.versionDigest,
+    required this.artifacts,
+    required this.unchanged,
+  });
+
+  factory ArtifactAppendOperation.fromJson(Object? value) {
+    final json = _map(value, 'artifact addition operation');
+    return ArtifactAppendOperation(
+      id: json['id'] is String ? json['id'] as String : null,
+      status: _string(json, 'status', 'artifact addition operation'),
+      baseRevision: _integer(
+        json,
+        'baseRevision',
+        'artifact addition operation',
+      ),
+      committedRevision: json['committedRevision'] is int
+          ? json['committedRevision'] as int
+          : null,
+      versionDigest: json['versionDigest'] is String
+          ? json['versionDigest'] as String
+          : null,
+      artifacts: _list(
+        json['artifacts'],
+        'artifact addition operation artifacts',
+      ).map(HubArtifact.fromJson).toList(),
+      unchanged: json['unchanged'] == null
+          ? const []
+          : _list(
+              json['unchanged'],
+              'artifact addition operation unchanged platforms',
+            ).map(HubPlatform.fromJson).toList(),
+    );
+  }
+}
+
+class ArtifactAppendUpload {
+  final ArtifactAppendOperation operation;
+  final List<ArtifactUpload> uploads;
+
+  const ArtifactAppendUpload({required this.operation, required this.uploads});
+
+  factory ArtifactAppendUpload.fromJson(Object? value) {
+    final json = _map(value, 'artifact addition');
+    return ArtifactAppendUpload(
+      operation: ArtifactAppendOperation.fromJson(json['operation']),
+      uploads: _list(
+        json['uploads'],
+        'artifact addition uploads',
+      ).map(ArtifactUpload.fromJson).toList(),
     );
   }
 }

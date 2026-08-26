@@ -48,7 +48,7 @@ void main() {
 
     expect(result.os, 'linux');
     expect(result.arch, 'arm64');
-    expect(result.abi, 'musl');
+    expect(result.abi, 'glibc');
     expect(result.digest, matches(RegExp(r'^sha256:[a-f0-9]{64}$')));
   });
 
@@ -67,6 +67,65 @@ void main() {
     );
 
     expect(result.abi, 'native');
+  });
+
+  test('prefers a declared manifest ABI over the Linux fallback', () async {
+    final manifest = _manifest()..['abi'] = 'musl';
+    final file = _writeOTS(
+      temp,
+      manifest,
+      files: {
+        'dist/file': [1],
+      },
+    );
+
+    final result = await OTSInspector().inspect(
+      file,
+      ToolReference.parse('litevar/file:1.0.0'),
+      linuxAbi: 'glibc',
+    );
+
+    expect(result.abi, 'musl');
+  });
+
+  test('defaults a legacy Linux manifest to glibc', () async {
+    final file = _writeOTS(
+      temp,
+      _manifest(os: 'linux', arch: 'arm64'),
+      files: {
+        'dist/file': [1],
+      },
+    );
+
+    final result = await OTSInspector().inspect(
+      file,
+      ToolReference.parse('litevar/file:1.0.0'),
+      linuxAbi: 'musl',
+    );
+
+    expect(result.abi, 'glibc');
+  });
+
+  test('rejects an ABI that is invalid for the manifest OS', () async {
+    final manifest = _manifest(os: 'windows', arch: 'x64')..['abi'] = 'glibc';
+    final file = _writeOTS(
+      temp,
+      manifest,
+      files: {
+        'dist/file.exe': [1],
+      },
+    );
+
+    await expectLater(
+      OTSInspector().inspect(file, ToolReference.parse('litevar/file:1.0.0')),
+      throwsA(
+        isA<HubException>().having(
+          (error) => error.code,
+          'code',
+          'INVALID_OTS',
+        ),
+      ),
+    );
   });
 
   test('rejects missing root manifest and unsafe entrypoint', () async {

@@ -1,5 +1,8 @@
 ## Unreleased
 
+- Prefer a declared `.ots` manifest ABI, default legacy Linux manifests to
+  `glibc`, and validate `glibc`, `musl`, and `native` against the artifact OS
+
 ## 0.5.0
 
 - adopt daemon 0.5 terminal Tool start, detailed Server deletion, and public

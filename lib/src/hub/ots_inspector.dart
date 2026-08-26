@@ -257,7 +257,27 @@ class OTSInspector {
           'Manifest entrypoint "$normalizedExecutable" does not exist in the artifact',
         );
       }
-      final abi = os == 'linux' ? linuxAbi : 'native';
+      final declaredAbiValue = manifestJson['abi'];
+      if (declaredAbiValue != null &&
+          (declaredAbiValue is! String || declaredAbiValue.trim().isEmpty)) {
+        throw const HubException(
+          'INVALID_OTS',
+          'Manifest abi must be a non-empty string when present',
+        );
+      }
+      final declaredAbi = declaredAbiValue is String
+          ? declaredAbiValue.trim().toLowerCase()
+          : null;
+      final abi = declaredAbi ?? (os == 'linux' ? 'glibc' : 'native');
+      final validAbi = os == 'linux'
+          ? const {'glibc', 'musl'}.contains(abi)
+          : abi == 'native';
+      if (!validAbi) {
+        throw HubException(
+          'INVALID_OTS',
+          'Manifest abi "$abi" is invalid for os "$os"',
+        );
+      }
       return InspectedArtifact(
         file: file,
         os: os,

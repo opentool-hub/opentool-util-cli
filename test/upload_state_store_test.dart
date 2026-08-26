@@ -20,4 +20,28 @@ void main() {
     );
     expect(key.length, inInclusiveRange(8, 128));
   });
+
+  test('persists and clears an incomplete append operation', () {
+    final temp = Directory.systemTemp.createTempSync('opentool-append-state-');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final file = File('${temp.path}/state.json');
+    final first = UploadStateStore(file, random: Random(1));
+    final batchKey = 'registry|tool|version|platform|digest';
+    final idempotencyKey = first.getOrCreate(batchKey);
+    first.saveAppendOperation(
+      'registry|tool|version',
+      batchKey: batchKey,
+      operationId: 'append_123',
+    );
+
+    final second = UploadStateStore(file, random: Random(2));
+    expect(
+      second.readAppendOperation('registry|tool|version')?.operationId,
+      'append_123',
+    );
+    second.clearAppendOperation('registry|tool|version', batchKey: batchKey);
+
+    expect(second.readAppendOperation('registry|tool|version'), isNull);
+    expect(second.getOrCreate(batchKey), isNot(idempotencyKey));
+  });
 }

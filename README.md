@@ -18,6 +18,13 @@ native OpenTool Servers through OpenTool Daemon.
 
 ## Build
 
+Resolve the dependencies before compiling. This also refreshes an existing
+checkout after `pubspec.yaml` changes:
+
+```bash
+dart pub get
+```
+
 ### macOS / Linux:
 
 ```bash
@@ -54,7 +61,7 @@ opentool push litevar/file:1.2.3
 opentool push file:1.2.3
 opentool push file:1.2.3 --namespace litevar
 opentool push litevar/file:1.2.3 dist/file-macos-arm64.ots
-opentool push litevar/file:1.2.3 dist/*.ots --linux-abi glibc
+opentool push litevar/file:1.2.3 dist/*.ots
 opentool push litevar/file:1.2.3 dist/*.ots --draft --json
 
 # Register an exact published version through the local daemon
@@ -88,11 +95,14 @@ active, push fails before inspecting artifacts. An explicit namespace must be
 an active membership. If the Tool does not exist, the CLI creates it with
 default display metadata before continuing the upload and publish flow. Every `.ots` must contain the single root
 `Opentoolfile.json` contract and a real, safe entrypoint. Published versions
-are immutable. When file paths are omitted, the CLI finds `<tool>/server.json`
+are append-only: existing platforms are immutable, while new platforms may be
+added. A declared manifest `abi` takes precedence; legacy Linux artifacts
+without it always default to `glibc`, and other systems default to `native`.
+When file paths are omitted, the CLI finds `<tool>/server.json`
 from the current directory, locations near the executable, or the Server bundle
 specified by `OPENTOOL_SERVER_DIR`, then uploads every platform artifact that
 exists. Explicit `.ots` paths remain supported. Useful push options include `--release-notes`,
-`--release-notes-file`, `--namespace`, `--linux-abi glibc|musl`, `--draft`,
+`--release-notes-file`, `--namespace`, the deprecated `--linux-abi`, `--draft`,
 `--max-concurrent 1..8`, `--quiet`, and `--json`.
 
 Hub command results go to stdout and progress/errors go to stderr. `--json`

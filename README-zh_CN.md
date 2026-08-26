@@ -18,6 +18,12 @@ OpenTool Server。
 
 ## 构建
 
+编译前先解析依赖。已有的工作目录在 `pubspec.yaml` 更新后也需要执行此命令：
+
+```bash
+dart pub get
+```
+
 ### macOS / Linux:
 ```bash
 dart compile exe bin/opentool.dart -o build/opentool
@@ -52,7 +58,7 @@ opentool push litevar/file:1.2.3
 opentool push file:1.2.3
 opentool push file:1.2.3 --namespace litevar
 opentool push litevar/file:1.2.3 dist/file-macos-arm64.ots
-opentool push litevar/file:1.2.3 dist/*.ots --linux-abi glibc
+opentool push litevar/file:1.2.3 dist/*.ots
 opentool push litevar/file:1.2.3 dist/*.ots --draft --json
 
 # 通过本地 daemon 注册精确的已发布版本
@@ -82,12 +88,14 @@ CLI 会自动补全；存在多个 namespace 时必须在引用中指定，或�
 属于当前登录用户的 active membership。如果 Tool 尚不存在，CLI 会先使用名称生成
 默认展示信息并自动创建，然后继续上传和发布。每个 `.ots`
 必须包含根目录唯一的
-`Opentoolfile.json`，且入口路径安全、文件真实存在；Published Version 不可变。
+`Opentoolfile.json`，且入口路径安全、文件真实存在；Published Version 已有平台
+不可变，但允许追加新平台。manifest 显式声明的 `abi` 优先；旧制品未声明时，
+Linux 固定使用 `glibc`，其他系统使用 `native`。
 省略文件路径时，CLI 会从当前目录、可执行文件附近或
 `OPENTOOL_SERVER_DIR` 指定的 Server bundle 中查找 `<tool>/server.json`，并上传其中
 所有实际存在的平台 artifact；显式传入 `.ots` 路径仍然受支持。
 常用选项包括 `--release-notes`、`--release-notes-file`、`--namespace`、
-`--linux-abi glibc|musl`、`--draft`、`--max-concurrent 1..8`、
+已废弃的 `--linux-abi`、`--draft`、`--max-concurrent 1..8`、
 `--quiet` 和 `--json`。
 
 Hub 命令结果写 stdout，进度和错误写 stderr；`--json` 的 stdout 只包含一个
