@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:args/args.dart';
 import 'package:logging/logging.dart';
@@ -51,14 +52,36 @@ class ServerCommand implements Command {
     );
 
     for (final spec in _serverCommandSpecs) {
-      final sub = ArgParser();
-      sub.addFlag('help', abbr: 'h', negatable: false, help: 'Show help');
+      for (final name in [spec.name, ...spec.aliases]) {
+        parser.addCommand(name, _buildSubParser(spec));
+      }
+    }
+  }
 
-      for (final arg in spec.args) {
-        if (arg.isPositional) continue;
+  ArgParser _buildSubParser(SubCommandSpec spec) {
+    final sub = ArgParser();
+    sub.addFlag('help', abbr: 'h', negatable: false, help: 'Show help');
 
+    for (final arg in spec.args) {
+      if (arg.isPositional) {
+        if (arg.fallbackOption != null) {
+          sub.addOption(arg.fallbackOption!, hide: true);
+        }
+        continue;
+      }
+      if (arg.isFlag) {
+        sub.addFlag(
+          arg.name,
+          abbr: arg.abbreviation,
+          aliases: arg.aliases,
+          negatable: false,
+          help: arg.description,
+        );
+      } else {
         sub.addOption(
           arg.name,
+          abbr: arg.abbreviation,
+          aliases: arg.aliases,
           help:
               arg.description +
               (arg.defaultValue != null
@@ -68,9 +91,8 @@ class ServerCommand implements Command {
           valueHelp: arg.name,
         );
       }
-
-      parser.addCommand(spec.name, sub);
     }
+    return sub;
   }
 
   @override
@@ -82,11 +104,19 @@ class ServerCommand implements Command {
     }
 
     final sub = results.command;
-    if (sub == null || sub['help'] == true) {
+    if (sub == null) {
       _printUsage();
-      if (sub == null && results.rest.isNotEmpty) {
+      if (results.rest.isNotEmpty) {
         exitCode = 2;
       }
+      return;
+    }
+    final spec = _specForCommand(sub.name!)!;
+    if (sub['help'] == true) {
+      _printSubcommandUsage(spec);
+      return;
+    }
+    if (!_validateInvocation(sub, spec)) {
       return;
     }
 
@@ -136,27 +166,101 @@ class ServerCommand implements Command {
   void _printUsage() {
     print('Usage: ${CommandName.opentool} ${CommandName.server} <command>');
     for (final spec in _serverCommandSpecs) {
-      stdout.writeln('  ${spec.name.padRight(10)}${spec.description}');
-      if (spec.args.isNotEmpty) {
-        for (final arg in spec.args) {
-          final flag = arg.isPositional
-              ? '<${arg.name}>'.padRight(18)
-              : ('--${arg.name}').padRight(18);
-          final req = ('(${arg.required ? "required" : "optional"})').padRight(
-            12,
-          );
-          final desc = arg.description.padRight(28);
-          final example = arg.example != null ? 'e.g. ${arg.example}' : '';
-
-          stdout.writeln('    $flag $req $desc $example');
-        }
-        stdout.writeln('');
-      }
+      _printSpec(spec);
     }
 
     stdout.writeln(
       '\nRun "${CommandName.opentool} ${CommandName.server} <command> --help" for command details.',
     );
+  }
+
+  void _printSubcommandUsage(SubCommandSpec spec) {
+    stdout.writeln(_usageLine(spec));
+    stdout.writeln();
+    _printSpec(spec, includeName: false);
+  }
+
+  void _printSpec(SubCommandSpec spec, {bool includeName = true}) {
+    if (includeName) {
+      stdout.writeln('  ${spec.name.padRight(10)}${spec.description}');
+    } else {
+      stdout.writeln(spec.description);
+    }
+    for (final arg in spec.args) {
+      final usage = arg.isPositional
+          ? '<${arg.name}>'
+          : arg.abbreviation == null
+          ? '--${arg.name}'
+          : '-${arg.abbreviation}, --${arg.name}';
+      final req = ('(${arg.required ? "required" : "optional"})').padRight(12);
+      final example = arg.example == null ? '' : 'e.g. ${arg.example}';
+      stdout.writeln(
+        '    ${usage.padRight(18)} $req ${arg.description.padRight(28)} $example',
+      );
+    }
+    if (spec.args.isNotEmpty) stdout.writeln();
+  }
+
+  String _usageLine(SubCommandSpec spec) {
+    final parts = <String>[
+      'Usage:',
+      CommandName.opentool,
+      CommandName.server,
+      spec.name,
+    ];
+    for (final arg in spec.args) {
+      if (arg.isPositional) {
+        final value = '<${arg.name}>';
+        parts.add(arg.required ? value : '[$value]');
+      } else if (arg.isFlag) {
+        parts.add('[--${arg.name}]');
+      } else {
+        final value = '--${arg.name} <${arg.name}>';
+        parts.add(arg.required ? value : '[$value]');
+      }
+    }
+    return parts.join(' ');
+  }
+
+  SubCommandSpec? _specForCommand(String name) {
+    for (final spec in _serverCommandSpecs) {
+      if (spec.name == name || spec.aliases.contains(name)) return spec;
+    }
+    return null;
+  }
+
+  bool _validateInvocation(ArgResults results, SubCommandSpec spec) {
+    final positional = spec.args.where((arg) => arg.isPositional).toList();
+    for (var index = 0; index < positional.length; index++) {
+      final arg = positional[index];
+      final fallback = arg.fallbackOption == null
+          ? null
+          : results[arg.fallbackOption!] as String?;
+      if (arg.required && results.rest.length <= index && fallback == null) {
+        return _usageError(spec, 'missing <${arg.name}>');
+      }
+    }
+    if (results.rest.length > positional.length) {
+      return _usageError(
+        spec,
+        'unexpected positional argument "${results.rest[positional.length]}"',
+      );
+    }
+    for (final arg in spec.args.where(
+      (arg) => !arg.isPositional && !arg.isFlag && arg.required,
+    )) {
+      if (results[arg.name] == null) {
+        return _usageError(spec, 'missing --${arg.name}');
+      }
+    }
+    return true;
+  }
+
+  bool _usageError(SubCommandSpec spec, String message) {
+    stderr.writeln('Invalid arguments: $message.');
+    stderr.writeln(_usageLine(spec));
+    exitCode = 2;
+    return false;
   }
 
   /// opentool server ls
@@ -166,6 +270,16 @@ class ServerCommand implements Command {
       daemonClient.listServer,
     );
     if (serverDtoList == null) return;
+
+    if (results['json'] == true) {
+      stdout.writeln(
+        jsonEncode({
+          'schemaVersion': 1,
+          'servers': serverDtoList.map((item) => item.toJson()).toList(),
+        }),
+      );
+      return;
+    }
 
     String title = "id\talias\tregistry\tnamespace\tname\tversion";
     String separator = "===================================";
@@ -193,9 +307,9 @@ class ServerCommand implements Command {
     );
   }
 
-  /// opentool server build --opentoolfile <opentoolfile> --name <name> [--tag <tag>]
+  /// opentool server build --file <opentoolfile> --name <name> [--tag <tag>]
   Future<void> _handleBuild(ArgResults results) async {
-    String opentoolfile = results['opentoolfile'] as String;
+    String opentoolfile = results['file'] as String;
     String name = results['name'] as String;
     String? tag = results['tag'] as String?;
 
@@ -215,6 +329,7 @@ class ServerCommand implements Command {
     void reportError(Object error, StackTrace stackTrace) {
       if (hasErrored) return;
       hasErrored = true;
+      exitCode = 1;
       final message = _formatSseError(error);
       stderr.writeln('Build failed: $message');
       logger.log(
@@ -321,10 +436,11 @@ class ServerCommand implements Command {
   Future<void> _handleRemove(ArgResults results) async {
     String? serverId = results.rest.isNotEmpty ? results.rest.first : null;
     if (serverId == null) {
-      stdout.writeln("❌ Missing <serverId>");
-      stdout.writeln(
+      stderr.writeln("Missing <serverId>");
+      stderr.writeln(
         "Usage: ${CommandName.opentool} ${CommandName.server} ${ServerCommandName.remove} <serverId>",
       );
+      exitCode = 2;
       return;
     }
     final result = await _runDaemonOperation(
@@ -347,10 +463,11 @@ class ServerCommand implements Command {
   Future<void> _handlePull(ArgResults results) async {
     String? rawReference = results.rest.isNotEmpty ? results.rest.first : null;
     if (rawReference == null) {
-      stdout.writeln("Missing <namespace>/<name>:<version>");
-      stdout.writeln(
+      stderr.writeln("Missing <namespace>/<name>:<version>");
+      stderr.writeln(
         "Usage: ${CommandName.opentool} ${CommandName.server} ${ServerCommandName.pull} <namespace>/<name>:<version> [--registry URL]",
       );
+      exitCode = 2;
       return;
     }
     final ToolReference reference;
@@ -442,12 +559,13 @@ class ServerCommand implements Command {
   Future<void> _handleExport(ArgResults results) async {
     String? serverArg = results.rest.isNotEmpty ? results.rest.first : null;
     if (serverArg == null) {
-      stdout.writeln(
-        "❌ Missing <serverId|namespace/name:version|name[:version]>",
+      stderr.writeln(
+        "Missing <serverId|namespace/name:version|name[:version]>",
       );
-      stdout.writeln(
+      stderr.writeln(
         "Usage: ${CommandName.opentool} ${CommandName.server} ${ServerCommandName.export} <serverId|namespace/name:version|name[:version]> [--output <folder>]",
       );
+      exitCode = 2;
       return;
     }
     String path = results['output'] as String;
@@ -468,9 +586,11 @@ class ServerCommand implements Command {
     );
   }
 
-  /// opentool server import [--file <file>]
+  /// opentool server import [<file>]
   Future<void> _handleImport(ArgResults results) async {
-    String path = results['file'] as String;
+    final path = results.rest.isNotEmpty
+        ? results.rest.first
+        : results['file'] as String;
     String absPath = PathUtil.absolute(path);
     final serverDto = await _runDaemonOperation(
       'Import Server',
@@ -494,10 +614,11 @@ class ServerCommand implements Command {
     String? serverId = results.rest.isNotEmpty ? results.rest[0] : null;
     String? newAlias = results.rest.length > 1 ? results.rest[1] : null;
     if (serverId == null || newAlias == null) {
-      stdout.writeln("❌ Missing <serverId> or <alias>");
-      stdout.writeln(
+      stderr.writeln("Missing <serverId> or <alias>");
+      stderr.writeln(
         "Usage: ${CommandName.opentool} ${CommandName.server} ${ServerCommandName.alias} <server_id> <alias>",
       );
+      exitCode = 2;
       return;
     }
 
@@ -540,13 +661,21 @@ class ServerCommand implements Command {
 }
 
 const _serverCommandSpecs = [
-  SubCommandSpec(ServerCommandName.list, 'List OpenTool Servers', []),
+  SubCommandSpec(ServerCommandName.list, 'List OpenTool Servers', [
+    CommandArgumentSpec(
+      name: 'json',
+      isFlag: true,
+      description: 'Output stable JSON.',
+    ),
+  ]),
   SubCommandSpec(ServerCommandName.build, 'Build OpenTool Server', [
     CommandArgumentSpec(
-      name: 'opentoolfile',
+      name: 'file',
+      abbreviation: 'f',
+      aliases: ['opentoolfile'],
       required: true,
       description: 'Path to Opentoolfile.',
-      example: '--opentoolfile ./Opentoolfile',
+      example: '--file ./Opentoolfile',
     ),
     CommandArgumentSpec(
       name: 'name',
@@ -556,6 +685,7 @@ const _serverCommandSpecs = [
     ),
     CommandArgumentSpec(
       name: 'tag',
+      abbreviation: 't',
       required: false,
       defaultValue: 'latest',
       description: 'Server version.',
@@ -564,7 +694,7 @@ const _serverCommandSpecs = [
   ]),
   SubCommandSpec(ServerCommandName.remove, 'Remove an OpenTool Server', [
     CommandArgumentSpec(
-      name: 'serverId',
+      name: 'server-id',
       required: true,
       isPositional: true,
       description: 'Server ID to remove.',
@@ -572,7 +702,7 @@ const _serverCommandSpecs = [
   ]),
   SubCommandSpec(ServerCommandName.pull, 'Pull OpenTool Server from registry', [
     CommandArgumentSpec(
-      name: 'name',
+      name: 'server-ref',
       required: true,
       isPositional: true,
       description: 'Exact Hub reference, namespace/name:version.',
@@ -590,7 +720,7 @@ const _serverCommandSpecs = [
     'Export OpenTool Server to *.ots file',
     [
       CommandArgumentSpec(
-        name: 'id',
+        name: 'server-ref',
         required: true,
         isPositional: true,
         description:
@@ -598,6 +728,7 @@ const _serverCommandSpecs = [
       ),
       CommandArgumentSpec(
         name: 'output',
+        abbreviation: 'o',
         required: false,
         defaultValue: './',
         description: 'Destination folder or file.',
@@ -611,16 +742,17 @@ const _serverCommandSpecs = [
     [
       CommandArgumentSpec(
         name: 'file',
-        required: false,
-        defaultValue: './server.ots',
+        isPositional: true,
+        fallbackOption: 'file',
+        required: true,
         description: 'Path to export file.',
-        example: '--file ./myserver.ots',
+        example: './myserver.ots',
       ),
     ],
   ),
   SubCommandSpec(ServerCommandName.alias, 'Modify alias of OpenTool Server.', [
     CommandArgumentSpec(
-      name: 'id',
+      name: 'server-id',
       required: true,
       isPositional: true,
       description: 'Server ID.',

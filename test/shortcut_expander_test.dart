@@ -22,21 +22,41 @@ void main() {
 
     test('run alias forwards host flag to tool run', () {
       expect(
-        ShortcutExpander.expand(['run', 'srv-1', '-h', '127.0.0.1']),
+        ShortcutExpander.expand(['run', 'srv-1', '-H', '127.0.0.1']),
         equals([
           CommandName.tool,
           ToolCommandName.run,
-          '--hostType',
+          '--host',
           '127.0.0.1',
           'srv-1',
         ]),
       );
     });
 
-    test('ps alias maps -a to --all 1', () {
+    test('run alias keeps -h for help when it has no value', () {
+      expect(
+        ShortcutExpander.expand(['run', '-h']),
+        equals([CommandName.tool, ToolCommandName.run, '-h']),
+      );
+    });
+
+    test('run alias keeps legacy -h host syntax parseable', () {
+      expect(
+        ShortcutExpander.expand(['run', 'srv-1', '-h', '127.0.0.1']),
+        equals([
+          CommandName.tool,
+          ToolCommandName.run,
+          '--host',
+          '127.0.0.1',
+          'srv-1',
+        ]),
+      );
+    });
+
+    test('ps alias maps -a to --all', () {
       expect(
         ShortcutExpander.expand(['ps', '-a']),
-        equals([CommandName.tool, ToolCommandName.list, '--all', '1']),
+        equals([CommandName.tool, ToolCommandName.list, '--all']),
       );
     });
 
@@ -60,7 +80,7 @@ void main() {
         equals([
           CommandName.server,
           ServerCommandName.build,
-          '--opentoolfile',
+          '--file',
           './Opentoolfile',
           '--name',
           'my-server',
@@ -76,7 +96,7 @@ void main() {
         equals([
           CommandName.server,
           ServerCommandName.build,
-          '--opentoolfile',
+          '--file',
           './Custom',
           '--name',
           'srv',
@@ -117,15 +137,10 @@ void main() {
       );
     });
 
-    test('import alias maps file to --file', () {
+    test('import alias forwards the positional file', () {
       expect(
         ShortcutExpander.expand(['import', './native.ots']),
-        equals([
-          CommandName.server,
-          ServerCommandName.import,
-          '--file',
-          './native.ots',
-        ]),
+        equals([CommandName.server, ServerCommandName.import, './native.ots']),
       );
     });
   });

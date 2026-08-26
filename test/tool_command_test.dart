@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:args/args.dart';
@@ -19,6 +20,131 @@ void main() {
 
     expect(client.listToolCalls, 1);
     expect(client.listServerCalls, 0);
+  });
+
+  for (final allFlag in ['-a', '--all']) {
+    test('tool ls $allFlag requests all tools from the daemon', () async {
+      final client = _FakeDaemonClient();
+      final command = ToolCommand(client);
+      final parser = ArgParser();
+      command.configure(parser);
+
+      await command.run(parser.parse([ToolCommandName.list, allFlag]));
+
+      expect(client.lastListAll, '1');
+    });
+  }
+
+  test('tool ls parses --with-api-keys as a boolean flag', () {
+    final command = ToolCommand(_FakeDaemonClient());
+    final parser = ArgParser();
+    command.configure(parser);
+
+    final results = parser.parse([
+      ToolCommandName.list,
+      '--with-api-keys',
+    ]).command!;
+
+    expect(results['with-api-keys'], isTrue);
+  });
+
+  test('tool ls --json emits valid JSON', () async {
+    final client = _FakeDaemonClient();
+    final command = ToolCommand(client);
+    final parser = ArgParser();
+    command.configure(parser);
+    final capturedOut = _RecordingStdout();
+
+    await IOOverrides.runZoned(
+      () => command.run(parser.parse([ToolCommandName.list, '--json'])),
+      stdout: () => capturedOut,
+    );
+
+    final result = jsonDecode(capturedOut.contents) as Map<String, dynamic>;
+    expect(result['schemaVersion'], 1);
+    expect(
+      (result['tools'] as List<dynamic>).single,
+      containsPair('id', 'tool-1'),
+    );
+  });
+
+  test(
+    'tool subcommand help is specific and does not contact daemon',
+    () async {
+      final client = _FakeDaemonClient();
+      final command = ToolCommand(client);
+      final parser = ArgParser();
+      command.configure(parser);
+      final capturedOut = _RecordingStdout();
+
+      await IOOverrides.runZoned(
+        () => command.run(parser.parse([ToolCommandName.list, '--help'])),
+        stdout: () => capturedOut,
+      );
+
+      expect(capturedOut.contents, contains('Usage: opentool tool ls'));
+      expect(capturedOut.contents, isNot(contains('stream-call')));
+      expect(client.versionCalls, 0);
+    },
+  );
+
+  test('tool call validates its function before contacting daemon', () async {
+    final client = _FakeDaemonClient();
+    final command = ToolCommand(client);
+    final parser = ArgParser();
+    command.configure(parser);
+
+    await command.run(parser.parse([ToolCommandName.call, 'tool-1']));
+
+    expect(exitCode, 2);
+    expect(client.versionCalls, 0);
+  });
+
+  for (final aliasArgs in [
+    [ToolCommandName.alias, 'tool-1', 'calculator'],
+    [ToolCommandName.alias, 'tool-1', '--alias', 'calculator'],
+  ]) {
+    test('tool alias accepts ${aliasArgs.skip(2).join(' ')}', () async {
+      final client = _FakeDaemonClient();
+      final command = ToolCommand(client);
+      final parser = ArgParser();
+      command.configure(parser);
+
+      await command.run(parser.parse(aliasArgs));
+
+      expect(client.lastAlias, 'calculator');
+      expect(exitCode, 0);
+    });
+  }
+
+  test('legacy camelCase tool command and options remain parseable', () {
+    final command = ToolCommand(_FakeDaemonClient());
+    final parser = ArgParser();
+    command.configure(parser);
+
+    final stream = parser.parse([
+      ToolCommandName.legacyStreamCall,
+      'tool-1',
+      '--function',
+      'add',
+      '--callId',
+      'call-1',
+    ]).command!;
+    final run = parser.parse([
+      ToolCommandName.run,
+      'srv-1',
+      '--hostType',
+      '127.0.0.1',
+    ]).command!;
+    final inspect = parser.parse([
+      ToolCommandName.legacyLoad,
+      'tool-1',
+    ]).command!;
+
+    expect(stream.name, ToolCommandName.legacyStreamCall);
+    expect(stream['call-id'], 'call-1');
+    expect(run['host'], '127.0.0.1');
+    expect(inspect.name, ToolCommandName.legacyLoad);
   });
 
   test('formats canonical Tool Server metadata', () {
@@ -132,18 +258,25 @@ void main() {
 class _FakeDaemonClient implements DaemonClient {
   int listToolCalls = 0;
   int listServerCalls = 0;
+  int versionCalls = 0;
+  String? lastListAll;
+  String? lastAlias;
 
   @override
-  Future<VersionDto> getVersion() async => VersionDto(
-    name: 'OpenTool Daemon',
-    version: '0.5.0',
-    apiVersion: 2,
-    capabilities: const ['artifactRegistryV2', 'toolMaterializationV1'],
-  );
+  Future<VersionDto> getVersion() async {
+    versionCalls++;
+    return VersionDto(
+      name: 'OpenTool Daemon',
+      version: '0.5.0',
+      apiVersion: 2,
+      capabilities: const ['artifactRegistryV2', 'toolMaterializationV1'],
+    );
+  }
 
   @override
   Future<List<ToolDto>> listTool(String? all) async {
     listToolCalls++;
+    lastListAll = all;
     return [
       ToolDto(
         id: 'tool-1',
@@ -165,6 +298,18 @@ class _FakeDaemonClient implements DaemonClient {
   Future<List<OpenToolServerDto>> listServer() async {
     listServerCalls++;
     return const [];
+  }
+
+  @override
+  Future<ToolDto> setAliasTool(String toolId, String alias) async {
+    lastAlias = alias;
+    return ToolDto(
+      id: toolId,
+      alias: alias,
+      host: '127.0.0.1',
+      port: 9000,
+      status: 'running',
+    );
   }
 
   @override

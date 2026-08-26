@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:args/args.dart';
@@ -35,6 +36,101 @@ void main() {
       await serverCommand.run(parser.parse(['tag', 'server-123', '1.0.0']));
 
       expect(exitCode, 2);
+    });
+
+    test('import accepts a positional file', () async {
+      final client = _ImportDaemonClient();
+      final command = ServerCommand(client);
+      final parser = ArgParser();
+      command.configure(parser);
+      const file = './server.ots';
+
+      await command.run(parser.parse([ServerCommandName.import, file]));
+
+      expect(exitCode, 0);
+      expect(client.versionCalls, 1);
+      expect(client.importCalls, 1);
+    });
+
+    test('import keeps --file as a compatibility option', () async {
+      final client = _ImportDaemonClient();
+      final command = ServerCommand(client);
+      final parser = ArgParser();
+      command.configure(parser);
+
+      await command.run(
+        parser.parse([ServerCommandName.import, '--file', './server.ots']),
+      );
+
+      expect(client.importCalls, 1);
+      expect(exitCode, 0);
+    });
+
+    test('build validates required options before contacting daemon', () async {
+      final client = _ImportDaemonClient();
+      final command = ServerCommand(client);
+      final parser = ArgParser();
+      command.configure(parser);
+
+      await command.run(parser.parse([ServerCommandName.build]));
+
+      expect(exitCode, 2);
+      expect(client.versionCalls, 0);
+    });
+
+    test(
+      'server subcommand help is specific and does not contact daemon',
+      () async {
+        final client = _ImportDaemonClient();
+        final command = ServerCommand(client);
+        final parser = ArgParser();
+        command.configure(parser);
+        final capturedOut = _RecordingStdout();
+
+        await IOOverrides.runZoned(
+          () => command.run(parser.parse([ServerCommandName.build, '--help'])),
+          stdout: () => capturedOut,
+        );
+
+        expect(capturedOut.contents, contains('Usage: opentool server build'));
+        expect(capturedOut.contents, isNot(contains('server pull')));
+        expect(client.versionCalls, 0);
+      },
+    );
+
+    test('server ls --json emits valid JSON', () async {
+      final command = ServerCommand(_ListDaemonClient());
+      final parser = ArgParser();
+      command.configure(parser);
+      final capturedOut = _RecordingStdout();
+
+      await IOOverrides.runZoned(
+        () => command.run(parser.parse([ServerCommandName.list, '--json'])),
+        stdout: () => capturedOut,
+      );
+
+      final result = jsonDecode(capturedOut.contents) as Map<String, dynamic>;
+      expect(result['schemaVersion'], 1);
+      expect(
+        (result['servers'] as List<dynamic>).single,
+        containsPair('id', 'srv-1'),
+      );
+    });
+
+    test('build keeps --opentoolfile as an option alias', () {
+      final command = ServerCommand(_ImportDaemonClient());
+      final parser = ArgParser();
+      command.configure(parser);
+
+      final results = parser.parse([
+        ServerCommandName.build,
+        '--opentoolfile',
+        './Opentoolfile',
+        '--name',
+        'demo',
+      ]).command!;
+
+      expect(results['file'], './Opentoolfile');
     });
 
     test('pull sends an exact Hub reference and resolved registry', () async {
@@ -234,6 +330,49 @@ class _AmbiguousServerDaemonClient implements DaemonClient {
     exportCalls++;
     return ServerIdDto(id: serverId);
   }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _ImportDaemonClient implements DaemonClient {
+  int versionCalls = 0;
+  int importCalls = 0;
+
+  @override
+  Future<VersionDto> getVersion() async {
+    versionCalls++;
+    return VersionDto(
+      name: 'OpenTool Daemon',
+      version: '0.5.0',
+      apiVersion: 2,
+      capabilities: const ['artifactRegistryV2'],
+    );
+  }
+
+  @override
+  Future<OpenToolServerDto> importServer(String sourcePath) async {
+    importCalls++;
+    return _server('srv-1', 'local');
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _ListDaemonClient implements DaemonClient {
+  @override
+  Future<VersionDto> getVersion() async => VersionDto(
+    name: 'OpenTool Daemon',
+    version: '0.5.0',
+    apiVersion: 2,
+    capabilities: const ['artifactRegistryV2'],
+  );
+
+  @override
+  Future<List<OpenToolServerDto>> listServer() async => [
+    _server('srv-1', 'local'),
+  ];
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

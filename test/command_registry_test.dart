@@ -68,13 +68,12 @@ void main() {
       expect(help, contains('-v, --version'));
       expect(
         help,
-        contains('version              Show CLI and daemon compatibility'),
+        contains('version               Show CLI and daemon compatibility'),
       );
-      expect(help, contains('apikey <subcommand>'));
+      expect(help, contains('api-key <subcommand>'));
       expect(help, contains('Shortcuts:'));
       for (final shortcut in [
         'servers',
-        'rms',
         'run',
         'ps',
         'stop',

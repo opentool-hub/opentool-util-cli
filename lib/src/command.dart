@@ -130,8 +130,12 @@ class CommandRegistry {
 
 class CommandArgumentSpec {
   final String name;
+  final String? abbreviation;
+  final List<String> aliases;
   final bool required;
   final bool isPositional;
+  final bool isFlag;
+  final String? fallbackOption;
   final String? defaultValue;
   final String? example;
   final String description;
@@ -139,8 +143,12 @@ class CommandArgumentSpec {
   const CommandArgumentSpec({
     required this.name,
     required this.description,
+    this.abbreviation,
+    this.aliases = const [],
     this.required = false,
     this.isPositional = false,
+    this.isFlag = false,
+    this.fallbackOption,
     this.defaultValue,
     this.example,
   });
@@ -150,6 +158,12 @@ class SubCommandSpec {
   final String name;
   final String description;
   final List<CommandArgumentSpec> args;
+  final List<String> aliases;
 
-  const SubCommandSpec(this.name, this.description, this.args);
+  const SubCommandSpec(
+    this.name,
+    this.description,
+    this.args, {
+    this.aliases = const [],
+  });
 }

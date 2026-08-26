@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:args/args.dart';
+import 'package:crypto/crypto.dart';
 import 'package:logging/logging.dart';
 import 'package:opentool_daemon/opentool_daemon_client.dart';
 import 'command.dart';
@@ -13,7 +14,8 @@ class ManageCommandName {
   static const String versionShort = '-v';
   static const String versionFlag = '--version';
   static const String version = 'version';
-  static const String apiKey = 'apikey';
+  static const String apiKey = 'api-key';
+  static const String legacyApiKey = 'apikey';
   static const String helpShort = '-h';
   static const String help = '--help';
 }
@@ -21,6 +23,7 @@ class ManageCommandName {
 class ApiKeyCommandName {
   static const String create = 'create';
   static const String list = 'ls';
+  static const String reveal = 'reveal';
   static const String delete = 'rm';
 }
 
@@ -28,7 +31,7 @@ class ManageCommand implements Command {
   static const helpSection = CommandHelpSection('Management', [
     CommandHelpEntry('-v, --version', 'Show CLI version'),
     CommandHelpEntry('version', 'Show CLI and daemon compatibility'),
-    CommandHelpEntry('apikey <subcommand>', 'Manage daemon API keys (sudo)'),
+    CommandHelpEntry('api-key <subcommand>', 'Manage daemon API keys (sudo)'),
   ]);
 
   DaemonClient daemonClient;
@@ -49,6 +52,7 @@ class ManageCommand implements Command {
 
   bool supports(String firstArg) {
     return firstArg == ManageCommandName.apiKey ||
+        firstArg == ManageCommandName.legacyApiKey ||
         firstArg == ManageCommandName.version ||
         firstArg == ManageCommandName.versionFlag ||
         firstArg == ManageCommandName.versionShort;
@@ -71,25 +75,41 @@ class ManageCommand implements Command {
   }
 
   Future<void> runRaw(List<String> args) async {
-    if (args.isEmpty ||
-        args.contains(ManageCommandName.help) ||
-        args.contains(ManageCommandName.helpShort)) {
+    if (args.isEmpty) {
       _printUsage();
       return;
     }
 
     final cmd = args.first;
+    final rest = args.skip(1).toList();
 
     switch (cmd) {
       case ManageCommandName.versionFlag:
       case ManageCommandName.versionShort:
+        if (rest.isNotEmpty && !(rest.length == 1 && rest.single == '--json')) {
+          _manageUsageError('unexpected argument "${rest.first}"');
+          return;
+        }
         _handleClientVersion();
         break;
       case ManageCommandName.version:
+        if (rest.any(
+          (arg) =>
+              arg == ManageCommandName.help ||
+              arg == ManageCommandName.helpShort,
+        )) {
+          _printVersionUsage();
+          return;
+        }
+        if (rest.isNotEmpty && !(rest.length == 1 && rest.single == '--json')) {
+          _manageUsageError('unexpected argument "${rest.first}"');
+          return;
+        }
         await _handleCombinedVersion();
         break;
       case ManageCommandName.apiKey:
-        await _handleApiKey(args.skip(1).toList());
+      case ManageCommandName.legacyApiKey:
+        await _handleApiKey(rest);
         break;
       default:
         // Not system command → pass-through to registry
@@ -115,6 +135,17 @@ class ManageCommand implements Command {
     stdout.writeln(
       'Run "${CommandName.opentool} ${CommandName.server} --help" or "${CommandName.opentool} ${CommandName.tool} --help" for subcommands.',
     );
+  }
+
+  void _printVersionUsage() {
+    stdout.writeln(
+      'Usage: ${CommandName.opentool} ${ManageCommandName.version} [--json]',
+    );
+  }
+
+  void _manageUsageError(String message) {
+    stderr.writeln('Invalid arguments: $message.');
+    exitCode = 2;
   }
 
   Map<String, dynamic> _clientVersionJson() => {
@@ -185,12 +216,16 @@ class ManageCommand implements Command {
       case ApiKeyCommandName.list:
         await _handleApiKeyList(rest);
         break;
+      case ApiKeyCommandName.reveal:
+        await _handleApiKeyReveal(rest);
+        break;
       case ApiKeyCommandName.delete:
         await _handleApiKeyDelete(rest);
         break;
       default:
-        stdout.writeln('Unknown apikey subcommand: $sub');
+        stderr.writeln('Unknown api-key subcommand: $sub');
         _printApiKeyUsage();
+        exitCode = 2;
     }
   }
 
@@ -207,13 +242,22 @@ class ManageCommand implements Command {
     try {
       parsed = parser.parse(args);
     } on FormatException catch (error) {
-      stdout.writeln('❌ ${error.message}');
+      stderr.writeln('Invalid arguments: ${error.message}');
       _printApiKeyCreateUsage();
+      exitCode = 2;
       return;
     }
 
     if (parsed['help'] == true) {
       _printApiKeyCreateUsage();
+      return;
+    }
+    if (parsed.rest.isNotEmpty) {
+      stderr.writeln(
+        'Invalid arguments: unexpected argument "${parsed.rest.first}".',
+      );
+      _printApiKeyCreateUsage();
+      exitCode = 2;
       return;
     }
 
@@ -237,10 +281,29 @@ class ManageCommand implements Command {
   }
 
   Future<void> _handleApiKeyList(List<String> args) async {
-    if (args.isNotEmpty &&
-        (args.contains(ManageCommandName.help) ||
-            args.contains(ManageCommandName.helpShort))) {
+    final parser = ArgParser()
+      ..addFlag('help', abbr: 'h', negatable: false)
+      ..addFlag('show-secrets', negatable: false)
+      ..addFlag('json', negatable: false);
+    final ArgResults parsed;
+    try {
+      parsed = parser.parse(args);
+    } on FormatException catch (error) {
+      stderr.writeln('Invalid arguments: ${error.message}');
       _printApiKeyListUsage();
+      exitCode = 2;
+      return;
+    }
+    if (parsed['help'] == true) {
+      _printApiKeyListUsage();
+      return;
+    }
+    if (parsed.rest.isNotEmpty) {
+      stderr.writeln(
+        'Invalid arguments: unexpected argument "${parsed.rest.first}".',
+      );
+      _printApiKeyListUsage();
+      exitCode = 2;
       return;
     }
 
@@ -248,14 +311,39 @@ class ManageCommand implements Command {
     if (sudoToken == null) return;
 
     final apiKeys = await daemonClient.listApiKeys(sudoToken: sudoToken);
+    final showSecrets = parsed['show-secrets'] == true;
+    if (parsed['json'] == true) {
+      stdout.writeln(
+        jsonEncode({
+          'schemaVersion': 1,
+          'apiKeys': [
+            for (final key in apiKeys)
+              {
+                'name': key.name,
+                'fingerprint': _apiKeyFingerprint(key.apiKey),
+                'createdAt': key.createdAt.toIso8601String(),
+                if (showSecrets) 'apiKey': key.apiKey,
+              },
+          ],
+        }),
+      );
+      return;
+    }
     if (apiKeys.isEmpty) {
       stdout.writeln('No API keys found.');
     } else {
-      stdout.writeln('name\tapiKey\tcreatedAt');
+      stdout.writeln(
+        showSecrets
+            ? 'name\tfingerprint\tapiKey\tcreatedAt'
+            : 'name\tfingerprint\tcreatedAt',
+      );
       stdout.writeln('================================');
       for (final key in apiKeys) {
+        final fingerprint = _apiKeyFingerprint(key.apiKey);
         stdout.writeln(
-          '${key.name}\t${key.apiKey}\t${key.createdAt.toIso8601String()}',
+          showSecrets
+              ? '${key.name}\t$fingerprint\t${key.apiKey}\t${key.createdAt.toIso8601String()}'
+              : '${key.name}\t$fingerprint\t${key.createdAt.toIso8601String()}',
         );
       }
     }
@@ -266,10 +354,36 @@ class ManageCommand implements Command {
     );
   }
 
+  Future<void> _handleApiKeyReveal(List<String> args) async {
+    if (args.any(
+      (arg) =>
+          arg == ManageCommandName.help || arg == ManageCommandName.helpShort,
+    )) {
+      _printApiKeyRevealUsage();
+      return;
+    }
+    if (args.length != 1) {
+      stderr.writeln(
+        args.isEmpty
+            ? 'Invalid arguments: missing <key-ref>.'
+            : 'Invalid arguments: unexpected argument "${args[1]}".',
+      );
+      _printApiKeyRevealUsage();
+      exitCode = 2;
+      return;
+    }
+    final sudoToken = await _issueSudoToken();
+    if (sudoToken == null) return;
+    final key = await _resolveApiKey(args.first, sudoToken);
+    if (key == null) return;
+    stdout.writeln(key.apiKey);
+  }
+
   Future<void> _handleApiKeyDelete(List<String> args) async {
     if (args.isEmpty) {
-      stdout.writeln('❌ Missing <apiKey> argument');
+      stderr.writeln('Invalid arguments: missing <key-ref>.');
       _printApiKeyDeleteUsage();
+      exitCode = 2;
       return;
     }
     if (args.contains(ManageCommandName.help) ||
@@ -277,15 +391,44 @@ class ManageCommand implements Command {
       _printApiKeyDeleteUsage();
       return;
     }
+    if (args.length > 1) {
+      stderr.writeln('Invalid arguments: unexpected argument "${args[1]}".');
+      _printApiKeyDeleteUsage();
+      exitCode = 2;
+      return;
+    }
 
-    final apiKey = args.first;
     final sudoToken = await _issueSudoToken();
     if (sudoToken == null) return;
+    final key = await _resolveApiKey(args.first, sudoToken);
+    if (key == null) return;
 
-    await daemonClient.deleteApiKey(sudoToken: sudoToken, apiKey: apiKey);
-    stdout.writeln('Deleted API key: $apiKey');
-    logger.log(LogModule.manage, 'apikey.delete.success', detail: apiKey);
+    await daemonClient.deleteApiKey(sudoToken: sudoToken, apiKey: key.apiKey);
+    final fingerprint = _apiKeyFingerprint(key.apiKey);
+    stdout.writeln('Deleted API key: ${key.name} ($fingerprint)');
+    logger.log(LogModule.manage, 'apikey.delete.success', detail: fingerprint);
   }
+
+  Future<ApiKeyDto?> _resolveApiKey(String reference, String sudoToken) async {
+    final keys = await daemonClient.listApiKeys(sudoToken: sudoToken);
+    final matches = keys.where((key) {
+      final fingerprint = _apiKeyFingerprint(key.apiKey);
+      return key.apiKey == reference ||
+          key.name == reference ||
+          fingerprint == reference;
+    }).toList();
+    if (matches.length == 1) return matches.single;
+    if (matches.isEmpty) {
+      stderr.writeln('API key not found: $reference');
+    } else {
+      stderr.writeln('Ambiguous API key reference: $reference');
+    }
+    exitCode = 1;
+    return null;
+  }
+
+  String _apiKeyFingerprint(String apiKey) =>
+      sha256.convert(utf8.encode(apiKey)).toString().substring(0, 12);
 
   Future<String?> _issueSudoToken() async {
     try {
@@ -322,6 +465,9 @@ class ManageCommand implements Command {
       '  ${ApiKeyCommandName.list.padRight(8)}List daemon API keys',
     );
     stdout.writeln(
+      '  ${ApiKeyCommandName.reveal.padRight(8)}Reveal one daemon API key',
+    );
+    stdout.writeln(
       '  ${ApiKeyCommandName.delete.padRight(8)}Delete a daemon API key',
     );
   }
@@ -334,13 +480,19 @@ class ManageCommand implements Command {
 
   void _printApiKeyListUsage() {
     stdout.writeln(
-      'Usage: ${CommandName.opentool} ${ManageCommandName.apiKey} ${ApiKeyCommandName.list}',
+      'Usage: ${CommandName.opentool} ${ManageCommandName.apiKey} ${ApiKeyCommandName.list} [--show-secrets] [--json]',
+    );
+  }
+
+  void _printApiKeyRevealUsage() {
+    stdout.writeln(
+      'Usage: ${CommandName.opentool} ${ManageCommandName.apiKey} ${ApiKeyCommandName.reveal} <key-ref>',
     );
   }
 
   void _printApiKeyDeleteUsage() {
     stdout.writeln(
-      'Usage: ${CommandName.opentool} ${ManageCommandName.apiKey} ${ApiKeyCommandName.delete} <apiKey>',
+      'Usage: ${CommandName.opentool} ${ManageCommandName.apiKey} ${ApiKeyCommandName.delete} <key-ref>',
     );
   }
 }

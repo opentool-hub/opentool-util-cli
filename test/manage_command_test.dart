@@ -5,6 +5,7 @@ import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 
 import 'package:opentool_cli/src/manage_command.dart';
+import 'package:opentool_cli/src/util/sudo_helper.dart';
 import 'package:opentool_cli/src/version.dart';
 import 'package:opentool_daemon/opentool_daemon_client.dart';
 
@@ -17,6 +18,7 @@ void main() {
 
     test('accepts management command names and flags', () {
       expect(manageCommand.supports('apikey'), isTrue);
+      expect(manageCommand.supports('api-key'), isTrue);
       expect(manageCommand.supports('--version'), isTrue);
       expect(manageCommand.supports('-v'), isTrue);
       expect(manageCommand.supports('version'), isTrue);
@@ -50,6 +52,84 @@ void main() {
       expect(daemonClient.getVersionCalls, 0);
     },
   );
+
+  test('api-key help is specific to API key management', () async {
+    final output = StringBuffer();
+    final manageCommand = ManageCommand(_FakeDaemonClient());
+
+    await IOOverrides.runZoned(
+      () => manageCommand.runRaw(['api-key', '--help']),
+      stdout: () => _FakeStdout(output),
+    );
+
+    expect(output.toString(), contains('Usage: opentool api-key <subcommand>'));
+    expect(output.toString(), contains('reveal'));
+    expect(output.toString(), isNot(contains('Manage Commands:')));
+  });
+
+  test('api-key ls hides secrets by default', () async {
+    final output = StringBuffer();
+    final manageCommand = ManageCommand(
+      _ApiKeyDaemonClient(),
+      sudoHelper: _FakeSudoHelper(),
+    );
+
+    await IOOverrides.runZoned(
+      () => manageCommand.runRaw(['api-key', 'ls']),
+      stdout: () => _FakeStdout(output),
+    );
+
+    expect(output.toString(), contains('fingerprint'));
+    expect(output.toString(), isNot(contains('oth_secret_value')));
+  });
+
+  test('api-key ls --json emits versioned metadata', () async {
+    final output = StringBuffer();
+    final manageCommand = ManageCommand(
+      _ApiKeyDaemonClient(),
+      sudoHelper: _FakeSudoHelper(),
+    );
+
+    await IOOverrides.runZoned(
+      () => manageCommand.runRaw(['api-key', 'ls', '--json']),
+      stdout: () => _FakeStdout(output),
+    );
+
+    final result = jsonDecode(output.toString()) as Map<String, dynamic>;
+    expect(result['schemaVersion'], 1);
+    expect(
+      (result['apiKeys'] as List<dynamic>).single,
+      isNot(contains('apiKey')),
+    );
+  });
+
+  test('api-key reveal explicitly prints one secret', () async {
+    final output = StringBuffer();
+    final manageCommand = ManageCommand(
+      _ApiKeyDaemonClient(),
+      sudoHelper: _FakeSudoHelper(),
+    );
+
+    await IOOverrides.runZoned(
+      () => manageCommand.runRaw(['api-key', 'reveal', 'ci']),
+      stdout: () => _FakeStdout(output),
+    );
+
+    expect(output.toString().trim(), 'oth_secret_value');
+  });
+
+  test('api-key rm resolves a safe reference before deleting', () async {
+    final daemonClient = _ApiKeyDaemonClient();
+    final manageCommand = ManageCommand(
+      daemonClient,
+      sudoHelper: _FakeSudoHelper(),
+    );
+
+    await manageCommand.runRaw(['api-key', 'rm', 'ci']);
+
+    expect(daemonClient.deletedApiKey, 'oth_secret_value');
+    expect(exitCode, 0);
+  });
 
   test('version writes CLI, daemon, and compatibility as valid JSON', () async {
     final output = StringBuffer();
@@ -190,6 +270,35 @@ class _IncompatibleDaemonClient implements DaemonClient {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _ApiKeyDaemonClient implements DaemonClient {
+  String? deletedApiKey;
+
+  @override
+  Future<List<ApiKeyDto>> listApiKeys({required String sudoToken}) async => [
+    ApiKeyDto(
+      name: 'ci',
+      apiKey: 'oth_secret_value',
+      createdAt: DateTime.utc(2026, 1, 1),
+    ),
+  ];
+
+  @override
+  Future<void> deleteApiKey({
+    required String sudoToken,
+    required String apiKey,
+  }) async {
+    deletedApiKey = apiKey;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeSudoHelper extends SudoHelper {
+  @override
+  Future<String> issueToken() async => 'sudo-token';
 }
 
 class _FakeStdout implements Stdout {

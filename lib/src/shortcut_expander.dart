@@ -7,8 +7,9 @@ typedef _ShortcutExpansion = List<String> Function(List<String> args);
 class _ShortcutDefinition {
   final CommandHelpEntry helpEntry;
   final _ShortcutExpansion expand;
+  final bool hidden;
 
-  const _ShortcutDefinition(this.helpEntry, this.expand);
+  const _ShortcutDefinition(this.helpEntry, this.expand, {this.hidden = false});
 
   String get name => helpEntry.usage.split(' ').first;
 }
@@ -16,16 +17,16 @@ class _ShortcutDefinition {
 /// ```
 /// opentool servers           -> opentool server ls
 /// opentool rms <serverId>    -> opentool server rm <serverId>
-/// opentool run <serverId>    -> opentool tool run <serverId> [--hostType]
-/// opentool ps [-a]           -> opentool tool ls [--all 1]
+/// opentool run <serverId>    -> opentool tool run <serverId> [--host]
+/// opentool ps [-a]           -> opentool tool ls [--all]
 /// opentool stop <toolId>     -> opentool tool stop <toolId>
 /// opentool rm <toolId>       -> opentool tool rm <toolId>
-/// opentool build [-f|-t ...] -> opentool server build --opentoolfile --name --tag
+/// opentool build [-f|-t ...] -> opentool server build --file --name --tag
 /// opentool pull namespace/name:version -> opentool server pull namespace/name:version
 /// opentool push REF FILE...  -> Hub publish flow (not expanded)
 /// opentool export <serverId|namespace/name:version|name[:version]>
 ///   -> opentool server export <reference> [--output]
-/// opentool import <file>     -> opentool server import --file <file>
+/// opentool import <file>     -> opentool server import <file>
 /// ```
 
 class ShortcutExpander {
@@ -42,10 +43,11 @@ class ShortcutExpander {
         CommandName.server,
         ServerCommandName.remove,
       ], args.skip(1)),
+      hidden: true,
     ),
     const _ShortcutDefinition(
       CommandHelpEntry(
-        'run <serverRef> [-h <host>]',
+        'run <serverRef> [-H <host>]',
         'Run a Server as a Tool (tool run)',
       ),
       _expandRun,
@@ -98,7 +100,8 @@ class ShortcutExpander {
     for (final definition in _definitions) definition.name: definition,
   };
   static final helpSection = CommandHelpSection('Shortcuts', [
-    for (final definition in _definitions) definition.helpEntry,
+    for (final definition in _definitions)
+      if (!definition.hidden) definition.helpEntry,
   ]);
 
   static List<String> expand(List<String> args) {
@@ -108,14 +111,24 @@ class ShortcutExpander {
 
   static List<String> _expandRun(List<String> args) {
     final rest = <String>[];
-    String? hostType;
+    String? host;
 
     for (var i = 1; i < args.length; i++) {
       final arg = args[i];
-      if (_isOption(arg, '-h', '--hostType')) {
+      final legacyShortHost =
+          (arg == '-h' &&
+              i + 1 < args.length &&
+              !args[i + 1].startsWith('-')) ||
+          (arg.startsWith('-h') && !arg.startsWith('--') && arg.length > 2);
+      final hostOption =
+          _isOption(arg, '-H', '--host') ||
+          arg == '--hostType' ||
+          arg.startsWith('--hostType=') ||
+          legacyShortHost;
+      if (hostOption) {
         final value = _readValue(args, i);
         if (value.value != null) {
-          hostType = value.value;
+          host = value.value;
         }
         if (value.consumedNext) {
           i++;
@@ -126,8 +139,8 @@ class ShortcutExpander {
     }
 
     final rewritten = [CommandName.tool, ToolCommandName.run];
-    if (hostType != null) {
-      rewritten.addAll(['--hostType', hostType]);
+    if (host != null) {
+      rewritten.addAll(['--host', host]);
     }
     rewritten.addAll(rest);
     return rewritten;
@@ -148,7 +161,7 @@ class ShortcutExpander {
 
     final rewritten = [CommandName.tool, ToolCommandName.list];
     if (showAll) {
-      rewritten.addAll(['--all', '1']);
+      rewritten.add('--all');
     }
     rewritten.addAll(rest);
     return rewritten;
@@ -196,7 +209,7 @@ class ShortcutExpander {
     final tag = parts.length > 1 ? parts.last : 'latest';
 
     rewritten
-      ..addAll(['--opentoolfile', file ?? _defaultOpentoolfile])
+      ..addAll(['--file', file ?? _defaultOpentoolfile])
       ..addAll(['--name', name])
       ..addAll(['--tag', tag])
       ..addAll(rest);
@@ -204,38 +217,10 @@ class ShortcutExpander {
   }
 
   static List<String> _expandImport(List<String> args) {
-    final rest = args.skip(1).toList();
-    final hasHelp = rest.any((arg) => arg == '-h' || arg == '--help');
-    if (hasHelp) {
-      return _prepend([CommandName.server, ServerCommandName.import], rest);
-    }
-
-    final hasFileOption = rest.any(
-      (arg) => arg == '--file' || arg.startsWith('--file='),
-    );
-    if (hasFileOption) {
-      return _prepend([CommandName.server, ServerCommandName.import], rest);
-    }
-
-    String? file;
-    final passthrough = <String>[];
-
-    for (final arg in rest) {
-      if (file == null && !arg.startsWith('-')) {
-        file = arg;
-      } else {
-        passthrough.add(arg);
-      }
-    }
-
-    final rewritten = [CommandName.server, ServerCommandName.import];
-    if (file != null) {
-      rewritten
-        ..add('--file')
-        ..add(file);
-    }
-    rewritten.addAll(passthrough);
-    return rewritten;
+    return _prepend([
+      CommandName.server,
+      ServerCommandName.import,
+    ], args.skip(1));
   }
 
   static List<String> _prepend(List<String> prefix, Iterable<String> rest) {
