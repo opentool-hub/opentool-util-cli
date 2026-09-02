@@ -2,6 +2,8 @@
 
 - Prefer a declared `.ots` manifest ABI, default legacy Linux manifests to
   `glibc`, and validate `glibc`, `musl`, and `native` against the artifact OS
+- Print daemon `BUILD_COMMAND_FAILED` exit codes and stderr/stdout diagnostics
+  instead of a generic HTTP 500 message
 
 ## 0.5.0
 

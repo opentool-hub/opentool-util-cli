@@ -40,4 +40,55 @@ void main() {
       'HTTP 409 [SERVER_IN_USE] Server is used by a tool',
     );
   });
+
+  test('formats build command diagnostics for terminal output', () {
+    const error = DaemonApiException(
+      code: 'BUILD_COMMAND_FAILED',
+      message: 'Build command failed',
+      retryable: false,
+      statusCode: 422,
+      details: {
+        'exitCode': 254,
+        'stderr': 'AOT compilation failed',
+        'stdout': 'Resolving dependencies...',
+      },
+    );
+
+    expect(
+      formatDaemonError(error),
+      'HTTP 422 [BUILD_COMMAND_FAILED] Build command failed\n'
+      'Exit code: 254\n'
+      'stderr:\nAOT compilation failed\n'
+      'stdout:\nResolving dependencies...',
+    );
+  });
+
+  test('formats build diagnostics from a Dio error envelope', () {
+    final request = RequestOptions(path: '/servers/build');
+    final error = DioException(
+      requestOptions: request,
+      response: Response<dynamic>(
+        requestOptions: request,
+        statusCode: 422,
+        data: const {
+          'error': {
+            'code': 'BUILD_COMMAND_FAILED',
+            'message': 'Build command failed',
+            'retryable': false,
+            'details': {
+              'exitCode': 1,
+              'stderr': 'No named parameter with the name cliTool',
+            },
+          },
+        },
+      ),
+    );
+
+    expect(
+      formatDaemonError(error),
+      'HTTP 422 [BUILD_COMMAND_FAILED] Build command failed\n'
+      'Exit code: 1\n'
+      'stderr:\nNo named parameter with the name cliTool',
+    );
+  });
 }

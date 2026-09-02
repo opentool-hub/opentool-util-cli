@@ -133,6 +133,38 @@ void main() {
       expect(results['file'], './Opentoolfile');
     });
 
+    test('build prints daemon command diagnostics to stderr', () async {
+      final command = ServerCommand(_BuildFailureDaemonClient());
+      final parser = ArgParser();
+      command.configure(parser);
+      final capturedErr = _RecordingStdout();
+
+      await IOOverrides.runZoned(
+        () => command.run(
+          parser.parse([
+            ServerCommandName.build,
+            '--file',
+            './Opentoolfile',
+            '--name',
+            'mock-tool',
+            '--tag',
+            '1.0.0',
+          ]),
+        ),
+        stderr: () => capturedErr,
+      );
+
+      expect(exitCode, 1);
+      expect(
+        capturedErr.contents,
+        contains(
+          'Build failed: HTTP 422 [BUILD_COMMAND_FAILED] Build command failed',
+        ),
+      );
+      expect(capturedErr.contents, contains('Exit code: 254'));
+      expect(capturedErr.contents, contains('stderr:\nAOT compilation failed'));
+    });
+
     test('pull sends an exact Hub reference and resolved registry', () async {
       final temp = Directory.systemTemp.createTempSync('opentool-cli-pull-');
       try {
@@ -301,6 +333,39 @@ class _PullDaemonClient implements DaemonClient {
           name: pullInfo.name,
         ),
       ),
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _BuildFailureDaemonClient implements DaemonClient {
+  @override
+  Future<VersionDto> getVersion() async => VersionDto(
+    name: 'OpenTool Daemon',
+    version: '0.5.1',
+    apiVersion: 2,
+    capabilities: const ['artifactRegistryV2'],
+  );
+
+  @override
+  Future<void> buildServer(
+    BuildInfoDto buildInfoDto, {
+    required void Function(EventMessageDto startMessage) onStart,
+    required void Function(CommandOutputDto commandOutput) onData,
+    required void Function(EventMessageDto doneMessage) onDone,
+    void Function(Object error, StackTrace stackTrace)? onError,
+  }) async {
+    onError?.call(
+      const DaemonApiException(
+        code: 'BUILD_COMMAND_FAILED',
+        message: 'Build command failed',
+        retryable: false,
+        statusCode: 422,
+        details: {'exitCode': 254, 'stderr': 'AOT compilation failed'},
+      ),
+      StackTrace.current,
     );
   }
 
