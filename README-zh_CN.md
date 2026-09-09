@@ -68,8 +68,8 @@ opentool pull litevar/file:1.2.3 --registry https://www.opentool-hub.com
 
 `login`、`search` 和 `push` 由 CLI 直接访问 Hub，不要求 daemon 已启动。
 `pull` 会把解析出的 Artifact 注册进本地运行时。本 CLI 只支持 OpenTool Daemon
-0.5.0，要求 API version 2 以及 `artifactRegistryV2`、`pullSseV1`、
-`startToolTerminalV1`、`toolMaterializationV1` capabilities。daemon 可以独立
+0.5.2，要求 API version 2 以及 `artifactRegistryV2`、`buildSseTerminalV1`、
+`pullSseV1`、`startToolTerminalV1`、`toolMaterializationV1` capabilities。daemon 可以独立
 运行，使用 CLI 生命周期命令并不要求 AgentOS。Pull 进度阶段依次为
 `resolving`、`downloading`、`verifying`、`registering` 和 `ready`。
 

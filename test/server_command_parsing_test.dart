@@ -134,7 +134,11 @@ void main() {
     });
 
     test('build prints daemon command diagnostics to stderr', () async {
-      final command = ServerCommand(_BuildFailureDaemonClient());
+      final client = _BuildFailureDaemonClient();
+      final command = ServerCommand(
+        client,
+        buildServerOperation: client.buildServer,
+      );
       final parser = ArgParser();
       command.configure(parser);
       final capturedErr = _RecordingStdout();
@@ -161,8 +165,87 @@ void main() {
           'Build failed: HTTP 422 [BUILD_COMMAND_FAILED] Build command failed',
         ),
       );
+      expect(
+        capturedErr.contents,
+        contains('Command: dart compile exe bin/main.dart'),
+      );
       expect(capturedErr.contents, contains('Exit code: 254'));
       expect(capturedErr.contents, contains('stderr:\nAOT compilation failed'));
+    });
+
+    test('build consumes a terminal SSE error from the daemon', () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final serving = server.listen((request) async {
+        if (request.uri.path == '/opentool-daemon/version') {
+          request.response.headers.contentType = ContentType.json;
+          request.response.write(
+            jsonEncode({
+              'name': 'OpenTool Daemon',
+              'version': '0.5.1',
+              'apiVersion': 2,
+              'capabilities': ['artifactRegistryV2', 'buildSseTerminalV1'],
+            }),
+          );
+        } else if (request.uri.path == '/opentool-daemon/servers/build') {
+          request.response.headers.contentType = ContentType(
+            'text',
+            'event-stream',
+          );
+          request.response.write(
+            'event:error\n'
+            'data:${jsonEncode({
+              'status': 422,
+              'code': 'BUILD_COMMAND_FAILED',
+              'message': 'Build command failed',
+              'retryable': false,
+              'details': {'command': 'mv build/tool /tmp/tool', 'exitCode': 1, 'stderr': "'mv' is not recognized"},
+            })}\n\n',
+          );
+        } else {
+          request.response.statusCode = HttpStatus.notFound;
+        }
+        await request.response.close();
+      });
+
+      try {
+        final command = ServerCommand(
+          DaemonClient(host: server.address.host, port: server.port),
+        );
+        final parser = ArgParser();
+        command.configure(parser);
+        final capturedErr = _RecordingStdout();
+
+        await IOOverrides.runZoned(
+          () => command.run(
+            parser.parse([
+              ServerCommandName.build,
+              '--file',
+              './Opentoolfile',
+              '--name',
+              'mock-tool',
+              '--tag',
+              '1.0.0',
+            ]),
+          ),
+          stderr: () => capturedErr,
+        );
+
+        expect(exitCode, 1);
+        expect(capturedErr.contents, contains('HTTP 422'));
+        expect(capturedErr.contents, contains('[BUILD_COMMAND_FAILED]'));
+        expect(
+          capturedErr.contents,
+          contains('Command: mv build/tool /tmp/tool'),
+        );
+        expect(capturedErr.contents, contains('Exit code: 1'));
+        expect(
+          capturedErr.contents,
+          contains("stderr:\n'mv' is not recognized"),
+        );
+      } finally {
+        await server.close(force: true);
+        await serving.cancel();
+      }
     });
 
     test('pull sends an exact Hub reference and resolved registry', () async {
@@ -346,7 +429,7 @@ class _BuildFailureDaemonClient implements DaemonClient {
     name: 'OpenTool Daemon',
     version: '0.5.1',
     apiVersion: 2,
-    capabilities: const ['artifactRegistryV2'],
+    capabilities: const ['artifactRegistryV2', 'buildSseTerminalV1'],
   );
 
   @override
@@ -363,7 +446,11 @@ class _BuildFailureDaemonClient implements DaemonClient {
         message: 'Build command failed',
         retryable: false,
         statusCode: 422,
-        details: {'exitCode': 254, 'stderr': 'AOT compilation failed'},
+        details: {
+          'command': 'dart compile exe bin/main.dart',
+          'exitCode': 254,
+          'stderr': 'AOT compilation failed',
+        },
       ),
       StackTrace.current,
     );

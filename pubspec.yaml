@@ -1,6 +1,6 @@
 name: opentool_cli
 description: Publish tools to OpenTool Hub and manage native OpenTool Servers through OpenTool Daemon.
-version: 0.5.0
+version: 0.5.2
 repository: https://github.com/opentool-hub/opentool-util-cli
 
 environment:

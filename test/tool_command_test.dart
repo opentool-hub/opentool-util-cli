@@ -68,6 +68,24 @@ void main() {
     );
   });
 
+  test('tool ls formats structured daemon failures', () async {
+    final command = ToolCommand(_ListFailureDaemonClient());
+    final parser = ArgParser();
+    command.configure(parser);
+    final capturedErr = _RecordingStdout();
+
+    await IOOverrides.runZoned(
+      () => command.run(parser.parse([ToolCommandName.list])),
+      stderr: () => capturedErr,
+    );
+
+    expect(exitCode, 1);
+    expect(
+      capturedErr.contents,
+      contains('List Tools failed: HTTP 404 [TOOL_NOT_FOUND]'),
+    );
+  });
+
   test(
     'tool subcommand help is specific and does not contact daemon',
     () async {
@@ -349,6 +367,29 @@ class _RunDaemonClient implements DaemonClient {
     runCalls++;
     if (throwOnRun) throw StateError('daemon request failed');
     return CommandResultDto(command: 'run', error: resultError);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _ListFailureDaemonClient implements DaemonClient {
+  @override
+  Future<VersionDto> getVersion() async => VersionDto(
+    name: 'OpenTool Daemon',
+    version: '0.5.1',
+    apiVersion: 2,
+    capabilities: const ['artifactRegistryV2', 'toolMaterializationV1'],
+  );
+
+  @override
+  Future<List<ToolDto>> listTool(String? all) async {
+    throw const DaemonApiException(
+      code: 'TOOL_NOT_FOUND',
+      message: 'Tool was not found',
+      retryable: false,
+      statusCode: 404,
+    );
   }
 
   @override

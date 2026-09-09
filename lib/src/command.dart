@@ -2,6 +2,8 @@ import 'dart:async';
 import 'package:args/args.dart';
 import 'dart:io';
 
+import 'daemon_error.dart';
+
 class CommandName {
   static const String opentool = 'opentool';
   static const String server = 'server';
@@ -76,7 +78,12 @@ class CommandRegistry {
     }
 
     final command = _commands[commandName]!;
-    await command.run(results.command!);
+    try {
+      await command.run(results.command!);
+    } catch (error) {
+      exitCode = 1;
+      stderr.writeln('${command.name} failed: ${formatDaemonError(error)}');
+    }
   }
 
   void _printHelp(ArgParser parser) {

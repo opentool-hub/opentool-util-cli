@@ -11,6 +11,7 @@ String formatDaemonError(Object error) {
       code: error.code,
       message: error.message,
       details: error.details,
+      requestId: error.requestId,
     );
   }
   if (error is! DioException) return error.toString();
@@ -39,6 +40,7 @@ String formatDaemonError(Object error) {
           code: code,
           message: message,
           details: envelope['details'],
+          requestId: envelope['requestId']?.toString().trim(),
         );
       }
     }
@@ -54,11 +56,17 @@ String _formatStructuredDaemonError({
   required String code,
   required String message,
   Object? details,
+  String? requestId,
 }) {
   final summary = '$status[$code] $message';
-  if (code != 'BUILD_COMMAND_FAILED' || details is! Map) return summary;
-
   final lines = <String>[summary];
+  if (requestId != null && requestId.isNotEmpty) {
+    lines.add('Request ID: $requestId');
+  }
+  if (details is! Map) return lines.join('\n');
+
+  final command = details['command']?.toString().trim();
+  if (command != null && command.isNotEmpty) lines.add('Command: $command');
   final commandExitCode = details['exitCode'];
   if (commandExitCode != null) lines.add('Exit code: $commandExitCode');
   final commandStderr = details['stderr']?.toString().trim();
@@ -68,6 +76,19 @@ String _formatStructuredDaemonError({
   final commandStdout = details['stdout']?.toString().trim();
   if (commandStdout != null && commandStdout.isNotEmpty) {
     lines.add('stdout:\n$commandStdout');
+  }
+  if (code != 'BUILD_COMMAND_FAILED') {
+    final path = details['path']?.toString().trim();
+    if (path != null && path.isNotEmpty) lines.add('Path: $path');
+    final host = details['host']?.toString().trim();
+    final port = details['port'];
+    if (host != null && host.isNotEmpty) {
+      lines.add('Endpoint: $host${port == null ? '' : ':$port'}');
+    }
+    final pids = details['pids'];
+    if (pids is Iterable && pids.isNotEmpty) {
+      lines.add('Listening PIDs: ${pids.join(', ')}');
+    }
   }
   return lines.join('\n');
 }

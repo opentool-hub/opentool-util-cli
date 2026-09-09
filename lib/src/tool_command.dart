@@ -296,10 +296,11 @@ class ToolCommand implements Command {
       if (!hasSudo) return;
       final daemonApiKey = await _resolveDaemonApiKey();
       if (daemonApiKey == null) return;
-      final tools = await daemonClient.listToolWithApiKeys(
-        all,
-        daemonApiKey: daemonApiKey,
+      final tools = await _runDaemonOperation(
+        'List Tools',
+        () => daemonClient.listToolWithApiKeys(all, daemonApiKey: daemonApiKey),
       );
+      if (tools == null) return;
       if (results['json'] == true) {
         stdout.writeln(
           jsonEncode({
@@ -328,7 +329,11 @@ class ToolCommand implements Command {
       return;
     }
 
-    final toolDtoList = await daemonClient.listTool(all);
+    final toolDtoList = await _runDaemonOperation(
+      'List Tools',
+      () => daemonClient.listTool(all),
+    );
+    if (toolDtoList == null) return;
 
     if (results['json'] == true) {
       stdout.writeln(
@@ -378,7 +383,10 @@ class ToolCommand implements Command {
       _cachedDaemonApiKey = created.apiKey;
       return _cachedDaemonApiKey;
     } catch (error) {
-      stderr.writeln('Failed to resolve daemon API key: $error');
+      exitCode = 1;
+      stderr.writeln(
+        'Failed to resolve daemon API key: ${formatDaemonError(error)}',
+      );
       logger.log(
         LogModule.tool,
         'daemonApiKey.resolve.error',
@@ -394,6 +402,7 @@ class ToolCommand implements Command {
       await _sudoHelper.ensureSudoPrivileges();
       return true;
     } on SudoRequiredException catch (error) {
+      exitCode = 1;
       stderr.writeln('❌ ${error.message}');
       stderr.writeln('Please re-run this command with sudo privileges.');
       logger.log(
@@ -403,6 +412,7 @@ class ToolCommand implements Command {
         level: Level.WARNING,
       );
     } catch (error) {
+      exitCode = 1;
       stderr.writeln('Failed to verify sudo privileges: $error');
       logger.log(
         LogModule.tool,
@@ -418,6 +428,7 @@ class ToolCommand implements Command {
     try {
       return await _sudoHelper.issueToken();
     } on SudoRequiredException catch (error) {
+      exitCode = 1;
       stderr.writeln('❌ ${error.message}');
       stderr.writeln('Please re-run this command with sudo privileges.');
       logger.log(
@@ -427,6 +438,7 @@ class ToolCommand implements Command {
         level: Level.WARNING,
       );
     } catch (error) {
+      exitCode = 1;
       stderr.writeln('Failed to acquire sudo token: $error');
       logger.log(
         LogModule.tool,
@@ -618,7 +630,11 @@ class ToolCommand implements Command {
       exitCode = 2;
       return;
     }
-    ToolIdDto toolIdDto = await daemonClient.stopTool(toolId);
+    final toolIdDto = await _runDaemonOperation(
+      'Stop Tool',
+      () => daemonClient.stopTool(toolId),
+    );
+    if (toolIdDto == null) return;
     stdout.writeln("Stop successfully: ${toolIdDto.id}");
     logger.log(
       LogModule.tool,
@@ -638,7 +654,11 @@ class ToolCommand implements Command {
       exitCode = 2;
       return;
     }
-    final ToolIdDto toolIdDto = await daemonClient.deleteTool(toolId);
+    final toolIdDto = await _runDaemonOperation(
+      'Remove Tool',
+      () => daemonClient.deleteTool(toolId),
+    );
+    if (toolIdDto == null) return;
     stdout.writeln("Removed successfully: ${toolIdDto.id}");
     logger.log(
       LogModule.tool,
@@ -672,18 +692,11 @@ class ToolCommand implements Command {
       name: name,
       arguments: arguments,
     );
-    ToolReturn toolReturn;
-    try {
-      toolReturn = await daemonClient.callTool(toolId, functionCall);
-    } on DioException catch (error) {
-      _printDioError('Call failed', error);
-      exitCode = 1;
-      return;
-    } catch (error) {
-      stderr.writeln('Call failed: $error');
-      exitCode = 1;
-      return;
-    }
+    final toolReturn = await _runDaemonOperation(
+      'Call Tool',
+      () => daemonClient.callTool(toolId, functionCall),
+    );
+    if (toolReturn == null) return;
 
     stdout.writeln(
       results['json'] == true
@@ -777,13 +790,17 @@ class ToolCommand implements Command {
       exitCode = 2;
       return;
     }
-    OpenTool? opentool = await daemonClient.loadTool(toolId);
-    final value = opentool?.toJson();
+    final opentool = await _runDaemonOperation(
+      'Inspect Tool',
+      () => daemonClient.loadTool(toolId),
+    );
+    if (opentool == null) return;
+    final value = opentool.toJson();
     stdout.writeln(results['json'] == true ? jsonEncode(value) : value);
     logger.log(
       LogModule.tool,
       'load.result',
-      detail: opentool?.toJson().toString() ?? '{}',
+      detail: opentool.toJson().toString(),
     );
   }
 
@@ -801,7 +818,11 @@ class ToolCommand implements Command {
     final newAlias = results.rest.length > 1
         ? results.rest[1]
         : results['alias'] as String;
-    ToolDto toolDto = await daemonClient.setAliasTool(toolId, newAlias);
+    final toolDto = await _runDaemonOperation(
+      'Update Tool alias',
+      () => daemonClient.setAliasTool(toolId, newAlias),
+    );
+    if (toolDto == null) return;
     String title = "id\talias\tstatus\thost\tport";
     String separator = "===================================";
     String line =
@@ -821,10 +842,29 @@ class ToolCommand implements Command {
           '${daemonClient.host}:${daemonClient.port}. Start AgentOS or opentoold, then retry.';
     }
     if (error is SseRequestException) {
-      final body = error.body.trim().isEmpty ? '<no body>' : error.body.trim();
-      return 'HTTP ${error.statusCode} $body';
+      return formatDaemonError(DaemonApiException.fromSseRequest(error));
     }
     return error.toString();
+  }
+
+  Future<T?> _runDaemonOperation<T>(
+    String label,
+    Future<T> Function() operation,
+  ) async {
+    try {
+      return await operation();
+    } catch (error) {
+      exitCode = 1;
+      final message = formatDaemonError(error);
+      stderr.writeln('$label failed: $message');
+      logger.log(
+        LogModule.tool,
+        'operation.error',
+        detail: '$label: $message',
+        level: Level.SEVERE,
+      );
+      return null;
+    }
   }
 
   Map<String, dynamic>? _parseArguments(String value) {
@@ -853,14 +893,12 @@ class ToolCommand implements Command {
   }
 
   void _printDioError(String label, DioException error) {
-    final status = error.response?.statusCode;
-    final body = error.response?.data;
-    final bodyText = body == null ? '<no body>' : body.toString();
-    stderr.writeln('$label: HTTP ${status ?? "?"} $bodyText');
+    final message = formatDaemonError(error);
+    stderr.writeln('$label: $message');
     logger.log(
       LogModule.tool,
       'dio.error',
-      detail: '$label status: $status body: $bodyText',
+      detail: '$label: $message',
       level: Level.SEVERE,
     );
   }

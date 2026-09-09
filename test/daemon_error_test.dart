@@ -48,6 +48,7 @@ void main() {
       retryable: false,
       statusCode: 422,
       details: {
+        'command': 'dart compile exe bin/main.dart',
         'exitCode': 254,
         'stderr': 'AOT compilation failed',
         'stdout': 'Resolving dependencies...',
@@ -57,6 +58,7 @@ void main() {
     expect(
       formatDaemonError(error),
       'HTTP 422 [BUILD_COMMAND_FAILED] Build command failed\n'
+      'Command: dart compile exe bin/main.dart\n'
       'Exit code: 254\n'
       'stderr:\nAOT compilation failed\n'
       'stdout:\nResolving dependencies...',
@@ -76,6 +78,7 @@ void main() {
             'message': 'Build command failed',
             'retryable': false,
             'details': {
+              'command': 'dart compile exe bin/main.dart',
               'exitCode': 1,
               'stderr': 'No named parameter with the name cliTool',
             },
@@ -87,8 +90,32 @@ void main() {
     expect(
       formatDaemonError(error),
       'HTTP 422 [BUILD_COMMAND_FAILED] Build command failed\n'
+      'Command: dart compile exe bin/main.dart\n'
       'Exit code: 1\n'
       'stderr:\nNo named parameter with the name cliTool',
+    );
+  });
+
+  test('formats request IDs and known non-build diagnostics', () {
+    const error = DaemonApiException(
+      code: 'TOOL_ENDPOINT_CONFLICT',
+      message: 'Tool endpoint is already in use',
+      retryable: false,
+      statusCode: 409,
+      requestId: 'req-123',
+      details: {
+        'host': '127.0.0.1',
+        'port': 9010,
+        'pids': [42],
+      },
+    );
+
+    expect(
+      formatDaemonError(error),
+      'HTTP 409 [TOOL_ENDPOINT_CONFLICT] Tool endpoint is already in use\n'
+      'Request ID: req-123\n'
+      'Endpoint: 127.0.0.1:9010\n'
+      'Listening PIDs: 42',
     );
   });
 }

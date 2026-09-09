@@ -1,5 +1,9 @@
-## Unreleased
+## 0.5.2
 
+- Require the terminal Build SSE contract, wait for its terminal event, and
+  print the failed command alongside its exit code and bounded diagnostics
+- Standardize Server, Tool, and management daemon failures with stable codes,
+  actionable details, and non-zero exit status instead of uncaught exceptions
 - Prefer a declared `.ots` manifest ABI, default legacy Linux manifests to
   `glibc`, and validate `glibc`, `musl`, and `native` against the artifact OS
 - Print daemon `BUILD_COMMAND_FAILED` exit codes and stderr/stdout diagnostics

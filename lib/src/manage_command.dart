@@ -6,6 +6,7 @@ import 'package:logging/logging.dart';
 import 'package:opentool_daemon/opentool_daemon_client.dart';
 import 'command.dart';
 import 'daemon_compatibility.dart';
+import 'daemon_error.dart';
 import 'util/logger.dart';
 import 'util/sudo_helper.dart';
 import 'version.dart';
@@ -83,6 +84,23 @@ class ManageCommand implements Command {
     final cmd = args.first;
     final rest = args.skip(1).toList();
 
+    try {
+      await _dispatch(cmd, rest);
+    } on NotHandled {
+      rethrow;
+    } catch (error) {
+      exitCode = 1;
+      stderr.writeln('Management command failed: ${formatDaemonError(error)}');
+      logger.log(
+        LogModule.manage,
+        'command.error',
+        detail: 'command: $cmd error: $error',
+        level: Level.SEVERE,
+      );
+    }
+  }
+
+  Future<void> _dispatch(String cmd, List<String> rest) async {
     switch (cmd) {
       case ManageCommandName.versionFlag:
       case ManageCommandName.versionShort:

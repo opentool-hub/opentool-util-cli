@@ -48,6 +48,7 @@ class DaemonCompatibility {
   static const int minimumApiVersion = 2;
   static const List<String> allRequiredCapabilities = [
     'artifactRegistryV2',
+    'buildSseTerminalV1',
     'pullSseV1',
     'startToolTerminalV1',
     'toolMaterializationV1',

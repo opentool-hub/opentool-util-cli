@@ -49,6 +49,14 @@ void main() {
       expect(exitCode, 2);
     });
 
+    test('turns an unhandled command exception into exit code 1', () async {
+      final registry = CommandRegistry()..register(_FailingCommand());
+
+      await registry.run(['fail']);
+
+      expect(exitCode, 1);
+    });
+
     test('top-level help includes management entries and shortcuts', () {
       final registry = CommandRegistry(
         additionalHelpSections: [
@@ -94,6 +102,22 @@ void main() {
       expect(help, contains('opentool tool --help'));
     });
   });
+}
+
+class _FailingCommand implements Command {
+  @override
+  String get description => 'fails for testing';
+
+  @override
+  String get name => 'fail';
+
+  @override
+  void configure(ArgParser parser) {}
+
+  @override
+  Future<void> run(ArgResults results) async {
+    throw StateError('daemon request failed');
+  }
 }
 
 class _RecordingCommand implements Command {

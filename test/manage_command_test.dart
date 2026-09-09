@@ -103,6 +103,25 @@ void main() {
     );
   });
 
+  test('api-key failures are formatted and set exit code 1', () async {
+    final error = StringBuffer();
+    final manageCommand = ManageCommand(
+      _FailingApiKeyDaemonClient(),
+      sudoHelper: _FakeSudoHelper(),
+    );
+
+    await IOOverrides.runZoned(
+      () => manageCommand.runRaw(['api-key', 'ls']),
+      stderr: () => _FakeStdout(error),
+    );
+
+    expect(exitCode, 1);
+    expect(
+      error.toString(),
+      contains('HTTP 403 [HOST_AUTH_REQUIRED] sudo token expired'),
+    );
+  });
+
   test('api-key reveal explicitly prints one secret', () async {
     final output = StringBuffer();
     final manageCommand = ManageCommand(
@@ -151,6 +170,7 @@ void main() {
         'apiVersion': 2,
         'capabilities': [
           'artifactRegistryV2',
+          'buildSseTerminalV1',
           'pullSseV1',
           'startToolTerminalV1',
           'toolMaterializationV1',
@@ -162,6 +182,7 @@ void main() {
         'minimumApiVersion': 2,
         'requiredCapabilities': [
           'artifactRegistryV2',
+          'buildSseTerminalV1',
           'pullSseV1',
           'startToolTerminalV1',
           'toolMaterializationV1',
@@ -213,6 +234,7 @@ void main() {
     expect(compatibility['daemonReachable'], isTrue);
     expect(compatibility['compatible'], isFalse);
     expect(compatibility['missingCapabilities'], [
+      'buildSseTerminalV1',
       'pullSseV1',
       'startToolTerminalV1',
       'toolMaterializationV1',
@@ -239,6 +261,7 @@ class _FakeDaemonClient implements DaemonClient {
       apiVersion: 2,
       capabilities: const [
         'artifactRegistryV2',
+        'buildSseTerminalV1',
         'pullSseV1',
         'startToolTerminalV1',
         'toolMaterializationV1',
@@ -294,6 +317,18 @@ class _ApiKeyDaemonClient implements DaemonClient {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FailingApiKeyDaemonClient extends _ApiKeyDaemonClient {
+  @override
+  Future<List<ApiKeyDto>> listApiKeys({required String sudoToken}) async {
+    throw const DaemonApiException(
+      code: 'HOST_AUTH_REQUIRED',
+      message: 'sudo token expired',
+      retryable: false,
+      statusCode: 403,
+    );
+  }
 }
 
 class _FakeSudoHelper extends SudoHelper {

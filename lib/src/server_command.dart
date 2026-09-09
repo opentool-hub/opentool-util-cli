@@ -4,6 +4,7 @@ import 'package:args/args.dart';
 import 'package:logging/logging.dart';
 import 'package:opentool_cli/src/util/shell_prompt.dart';
 import 'package:opentool_daemon/opentool_daemon_client.dart';
+import 'package:opentool_dart/opentool_client.dart';
 import 'command.dart';
 import 'daemon_compatibility.dart';
 import 'daemon_error.dart';
@@ -24,16 +25,28 @@ class ServerCommandName {
   static const String alias = 'alias';
 }
 
+typedef BuildServerOperation =
+    Future<void> Function(
+      BuildInfoDto buildInfoDto, {
+      required void Function(EventMessageDto startMessage) onStart,
+      required void Function(CommandOutputDto commandOutput) onData,
+      required void Function(EventMessageDto doneMessage) onDone,
+      void Function(Object error, StackTrace stackTrace)? onError,
+    });
+
 class ServerCommand implements Command {
   DaemonClient daemonClient;
   final RegistryResolver? registries;
   final DaemonCompatibility compatibility;
+  final BuildServerOperation? _buildServerOperation;
 
   ServerCommand(
     this.daemonClient, {
     this.registries,
     DaemonCompatibility? compatibility,
-  }) : compatibility = compatibility ?? DaemonCompatibility(daemonClient);
+    BuildServerOperation? buildServerOperation,
+  }) : compatibility = compatibility ?? DaemonCompatibility(daemonClient),
+       _buildServerOperation = buildServerOperation;
 
   @override
   String get name => "${CommandName.server}";
@@ -121,6 +134,9 @@ class ServerCommand implements Command {
     }
 
     final requiredCapabilities = <String>['artifactRegistryV2'];
+    if (sub.name == ServerCommandName.build) {
+      requiredCapabilities.add('buildSseTerminalV1');
+    }
     if (sub.name == ServerCommandName.pull) {
       requiredCapabilities.add('pullSseV1');
     }
@@ -353,7 +369,8 @@ class ServerCommand implements Command {
     }
 
     try {
-      await daemonClient.buildServer(
+      final buildServer = _buildServerOperation ?? _runTerminalBuild;
+      await buildServer(
         buildInfoDto,
         onStart: (EventMessageDto startMessage) {
           logger.log(
@@ -399,6 +416,59 @@ class ServerCommand implements Command {
     }
   }
 
+  Future<void> _runTerminalBuild(
+    BuildInfoDto buildInfoDto, {
+    required void Function(EventMessageDto startMessage) onStart,
+    required void Function(CommandOutputDto commandOutput) onData,
+    required void Function(EventMessageDto doneMessage) onDone,
+    void Function(Object error, StackTrace stackTrace)? onError,
+  }) async {
+    try {
+      final stream = await daemonClient.serverSse.request(
+        '/build',
+        queryParameters: buildInfoDto.toJson(),
+      );
+      var terminalReceived = false;
+      await for (final chunk in stream) {
+        DaemonApiException? terminalError;
+        SseClient.parse(chunk, (event, data) {
+          switch (event) {
+            case EventType.START:
+              onStart(EventMessageDto.fromJson(data));
+            case EventType.DATA:
+              onData(CommandOutputDto.fromJson(data));
+            case EventType.DONE:
+              terminalReceived = true;
+              onDone(EventMessageDto.fromJson(data));
+            case EventType.ERROR:
+              terminalReceived = true;
+              terminalError = DaemonApiException.fromResponse(
+                statusCode: data['status'] as int?,
+                body: {'error': data},
+              );
+          }
+        });
+        if (terminalError != null) throw terminalError!;
+        if (terminalReceived) return;
+      }
+      if (!terminalReceived) {
+        throw const SseProtocolException(
+          'Build stream closed before a terminal done or error event',
+        );
+      }
+    } catch (error, stackTrace) {
+      final normalized = error is SseRequestException
+          ? DaemonApiException.fromSseRequest(error)
+          : error;
+      if (onError != null) {
+        onError(normalized, stackTrace);
+        return;
+      }
+      if (identical(normalized, error)) rethrow;
+      Error.throwWithStackTrace(normalized, stackTrace);
+    }
+  }
+
   String _formatSseError(Object error) {
     if (error is DaemonApiException) return formatDaemonError(error);
     if (error is SocketException) {
@@ -406,8 +476,7 @@ class ServerCommand implements Command {
           '${daemonClient.host}:${daemonClient.port}. Start AgentOS or opentoold, then retry.';
     }
     if (error is SseRequestException) {
-      final body = error.body.trim().isEmpty ? '<no body>' : error.body.trim();
-      return 'HTTP ${error.statusCode} $body';
+      return formatDaemonError(DaemonApiException.fromSseRequest(error));
     }
     return error.toString();
   }

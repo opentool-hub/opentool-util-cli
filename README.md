@@ -71,8 +71,8 @@ opentool pull litevar/file:1.2.3 --registry https://www.opentool-hub.com
 
 `login`, `search`, and `push` access Hub directly and do not require a running
 daemon. `pull` registers the resolved artifact in the local runtime, so this
-CLI requires OpenTool Daemon 0.5.0 with API version 2 and the
-`artifactRegistryV2`, `pullSseV1`, `startToolTerminalV1`, and
+CLI requires OpenTool Daemon 0.5.2 with API version 2 and the
+`artifactRegistryV2`, `buildSseTerminalV1`, `pullSseV1`, `startToolTerminalV1`, and
 `toolMaterializationV1` capabilities. The daemon can run standalone; AgentOS
 is not required for CLI lifecycle commands. Pull progress uses `resolving`,
 `downloading`, `verifying`, `registering`, and `ready` stages.
