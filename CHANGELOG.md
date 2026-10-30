@@ -1,3 +1,8 @@
+## 0.5.3
+
+- Keep enabled diagnostic logging on stderr so JSON stdout remains parseable.
+- Display the numeric RPC code returned by the daemon for failed tool calls.
+
 ## 0.5.2
 
 - Require the terminal Build SSE contract, wait for its terminal event, and

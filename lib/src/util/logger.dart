@@ -29,7 +29,7 @@ class ToolLogger {
     Logger.root.onRecord.listen((record) {
       final message =
           '${record.level.name}: ${record.time}: PID $pid: ${record.message}';
-      print(message);
+      stderr.writeln(message);
       _logFile.writeAsStringSync('$message\n', mode: FileMode.append);
     });
   }

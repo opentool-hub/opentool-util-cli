@@ -4,6 +4,21 @@ import 'package:opentool_daemon/opentool_daemon_client.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test('prints the preserved tool RPC code and business message', () {
+    const error = DaemonApiException(
+      code: 'TOOL_CALL_FAILED',
+      message: 'REVISION_CONFLICT: stale revision',
+      statusCode: 422,
+      retryable: false,
+      details: {'rpcCode': 40902},
+    );
+    expect(
+      formatDaemonError(error),
+      'HTTP 422 [TOOL_CALL_FAILED] REVISION_CONFLICT: stale revision\n'
+      'Tool RPC code: 40902',
+    );
+  });
+
   test('formats a stable daemon error envelope with its code and message', () {
     final request = RequestOptions(path: '/servers/srv-1');
     final error = DioException(

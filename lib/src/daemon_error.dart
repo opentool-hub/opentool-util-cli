@@ -64,6 +64,8 @@ String _formatStructuredDaemonError({
     lines.add('Request ID: $requestId');
   }
   if (details is! Map) return lines.join('\n');
+  if (details['rpcCode'] != null)
+    lines.add('Tool RPC code: ${details['rpcCode']}');
 
   final command = details['command']?.toString().trim();
   if (command != null && command.isNotEmpty) lines.add('Command: $command');

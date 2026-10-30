@@ -105,7 +105,7 @@ exists. Explicit `.ots` paths remain supported. Useful push options include `--r
 `--release-notes-file`, `--namespace`, the deprecated `--linux-abi`, `--draft`,
 `--max-concurrent 1..8`, `--quiet`, and `--json`.
 
-Hub command results go to stdout and progress/errors go to stderr. `--json`
+Command results go to stdout and diagnostic logs, progress, and errors go to stderr, including when logging is enabled. `--json`
 emits one `{ "schemaVersion": 1, ... }` document on stdout. Stable exit codes
 are: `0` success, `2` input/local artifact, `3` authentication, `4`
 publisher access, `5` immutable/state conflict, `6` server artifact
