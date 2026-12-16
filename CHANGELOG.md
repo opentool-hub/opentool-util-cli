@@ -1,3 +1,10 @@
+## 0.5.4
+
+- Use the public OpenTool Daemon 0.5.3 and OpenTool Dart SDK 3.0.1 packages.
+- Report upload response timeouts consistently for presigned URLs and OSS.
+- Reject duplicate ZIP entries when inspecting OTS artifacts.
+- Include the MIT license.
+
 ## 0.5.3
 
 - Keep enabled diagnostic logging on stderr so JSON stdout remains parseable.

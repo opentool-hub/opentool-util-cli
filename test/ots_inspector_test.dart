@@ -52,6 +52,28 @@ void main() {
     expect(result.digest, matches(RegExp(r'^sha256:[a-f0-9]{64}$')));
   });
 
+  test(
+    'rejects duplicate ZIP entries even if the decoder merges them',
+    () async {
+      final file = _writeOTS(
+        temp,
+        _manifest(),
+        files: {
+          'dist/file': [1],
+          r'dist\file': [2],
+        },
+      );
+      await expectLater(
+        OTSInspector().inspect(file, ToolReference.parse('litevar/file:1.0.0')),
+        throwsA(
+          isA<HubException>()
+              .having((e) => e.code, 'code', 'INVALID_OTS')
+              .having((e) => e.message, 'message', contains('duplicate')),
+        ),
+      );
+    },
+  );
+
   test('accepts Windows executable suffix resolution', () async {
     final file = _writeOTS(
       temp,

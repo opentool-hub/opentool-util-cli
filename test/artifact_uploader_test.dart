@@ -47,6 +47,51 @@ void main() {
     },
   );
 
+  for (final oss in [false, true]) {
+    final method = oss ? 'OSS' : 'Presigned PUT';
+    test('$method maps response body timeouts to NETWORK_ERROR', () async {
+      final temp = await Directory.systemTemp.createTemp('opentool-timeout-');
+      addTearDown(() => temp.delete(recursive: true));
+      final file = File('${temp.path}/artifact.ots')..writeAsBytesSync([1]);
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      var sentHeaders = false;
+      server.listen((request) async {
+        await request.drain<void>();
+        // Send headers but leave the response body unfinished.
+        request.response.bufferOutput = false;
+        request.response.write('pending');
+        await request.response.flush();
+        sentHeaders = true;
+      });
+
+      final endpoint = Uri.parse('http://localhost:${server.port}');
+      final expires = DateTime.now().toUtc().add(const Duration(minutes: 5));
+      final authorization = oss
+          ? AliyunOSSSTSAuthorization(
+              const {},
+              expires,
+              'cn-test',
+              'test-bucket',
+              endpoint,
+              'artifact.ots',
+              'access-id',
+              'access-secret',
+              'session-token',
+            )
+          : PresignedPutAuthorization(const {}, expires, 'PUT', endpoint);
+      final uploader = ArtifactUploader(timeout: const Duration(seconds: 1));
+      addTearDown(() => uploader.httpClient.close(force: true));
+      await expectLater(
+        uploader.upload(file, authorization),
+        throwsA(
+          isA<HubException>().having((e) => e.code, 'code', 'NETWORK_ERROR'),
+        ),
+      );
+      expect(sentHeaders, isTrue);
+    });
+  }
+
   test('requires object storage to return ETag', () async {
     final temp = Directory.systemTemp.createTempSync('opentool-uploader-');
     addTearDown(() => temp.deleteSync(recursive: true));

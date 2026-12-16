@@ -64,9 +64,10 @@ class OTSInspector {
     final digest = 'sha256:$digestValue';
 
     final input = InputFileStream(file.path);
+    final decoder = ZipDecoder();
     Archive archive;
     try {
-      archive = ZipDecoder().decodeStream(input);
+      archive = decoder.decodeStream(input);
     } catch (_) {
       input.closeSync();
       throw HubException(
@@ -75,6 +76,13 @@ class OTSInspector {
       );
     }
     try {
+      // Archive keeps only the last entry for each exact name.
+      if (decoder.directory.fileHeaders.length != archive.length) {
+        throw const HubException(
+          'INVALID_OTS',
+          'Artifact contains duplicate ZIP entries',
+        );
+      }
       if (archive.isEmpty || archive.length > maxEntries) {
         throw const HubException(
           'INVALID_OTS',

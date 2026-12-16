@@ -1,29 +1,23 @@
 name: opentool_cli
 description: Publish tools to OpenTool Hub and manage native OpenTool Servers through OpenTool Daemon.
-version: 0.5.3
+version: 0.5.4
 repository: https://github.com/opentool-hub/opentool-util-cli
 
 environment:
   sdk: ">=3.13.0 <4.0.0"
 
 dependencies:
-  archive: ^4.0.9
+  archive: ^4.7.1
   args: ^2.7.0
-  crypto: ^3.0.7
-  dio: ^5.9.0
-  json_annotation: ^4.9.0
-  logging: ^1.2.0
+  crypto: ^3.0.8
+  dio: ^5.11.1
+  json_annotation: ^4.12.0
+  logging: ^1.3.0
   unique_id_dart: ^1.0.0
-  opentool_daemon:
-    git:
-      url: git@gitlab.litevar.com:litevar/opentool-hub/opentool-util-daemon.git
-      ref: 5cac11e694dbb936318a96a8690809903523c124
-  opentool_dart:
-    git:
-      url: git@gitlab.litevar.com:litevar/opentool-hub/opentool-dart.git
-      ref: 222cef7efad5bd5b9ad5c671bd2300bfcfa1822f
+  opentool_daemon: ^0.5.3
+  opentool_dart: ^3.0.1
   path: ^1.9.1
-  yaml: ^3.1.3
+  yaml: ^3.1.4
 
 dev_dependencies:
-  test: ^1.25.2
+  test: ^1.34.0

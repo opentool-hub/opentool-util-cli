@@ -48,7 +48,8 @@ class ArtifactUploader {
       authorization.headers.forEach(request.headers.set);
       request.contentLength = file.lengthSync();
       await request.addStream(file.openRead()).timeout(timeout);
-      return _finish(await request.close().timeout(timeout));
+      final response = await request.close().timeout(timeout);
+      return await _finish(response);
     } on HubException {
       rethrow;
     } on TimeoutException {
@@ -111,7 +112,8 @@ class ArtifactUploader {
       headers.forEach(request.headers.set);
       request.contentLength = file.lengthSync();
       await request.addStream(file.openRead()).timeout(timeout);
-      return _finish(await request.close().timeout(timeout));
+      final response = await request.close().timeout(timeout);
+      return await _finish(response);
     } on HubException {
       rethrow;
     } on TimeoutException {
