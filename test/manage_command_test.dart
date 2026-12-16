@@ -247,6 +247,14 @@ void main() {
         loadYaml(File('pubspec.yaml').readAsStringSync()) as YamlMap;
     expect(opentoolCliVersion, pubspec['version']);
   });
+
+  test('global activation exposes the opentool executable', () {
+    final pubspec =
+        loadYaml(File('pubspec.yaml').readAsStringSync()) as YamlMap;
+    final executable = pubspec['executables']['opentool'];
+    expect(executable, 'opentool');
+    expect(File('bin/$executable.dart').existsSync(), isTrue);
+  });
 }
 
 class _FakeDaemonClient implements DaemonClient {

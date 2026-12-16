@@ -16,6 +16,17 @@ native OpenTool Servers through OpenTool Daemon.
 
 ---
 
+## Install
+
+Use Dart 3.13 or later and add the [pub cache bin directory](https://dart.dev/tools/pub/cmd/pub-global#running-a-script-from-your-path) to your `PATH`.
+
+```sh
+dart pub global activate opentool_cli
+opentool --version
+```
+
+The CLI reports its own version without a running daemon. Start OpenTool Daemon separately to manage local servers, then run `opentool version --json` to check compatibility.
+
 ## Build
 
 Resolve the dependencies before compiling. This also refreshes an existing

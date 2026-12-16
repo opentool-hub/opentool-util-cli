@@ -1,6 +1,7 @@
 ## 0.5.4
 
-- Use the public OpenTool Daemon 0.5.3 and OpenTool Dart SDK 3.0.1 packages.
+- Install the `opentool` command with `dart pub global activate opentool_cli`.
+- Use the public OpenTool Daemon 0.5.4 and OpenTool Dart SDK 3.0.1 packages.
 - Report upload response timeouts consistently for presigned URLs and OSS.
 - Reject duplicate ZIP entries when inspecting OTS artifacts.
 - Include the MIT license.

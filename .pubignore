@@ -1,0 +1,12 @@
+# Pub uses this file in place of .gitignore.
+.dart_tool/
+.idea/
+.DS_Store
+log/
+*.iml
+pubspec.lock
+AGENTS.md
+build/
+
+# Implementation plans and design notes are kept in the repository.
+/docs/

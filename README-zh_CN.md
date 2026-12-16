@@ -16,6 +16,17 @@ OpenTool Server。
 
 ---
 
+## 安装
+
+请使用 Dart 3.13 或更高版本，并将 [pub 缓存的 bin 目录](https://dart.dev/tools/pub/cmd/pub-global#running-a-script-from-your-path)加入 `PATH`。
+
+```sh
+dart pub global activate opentool_cli
+opentool --version
+```
+
+查看 CLI 自身版本无需启动 daemon。管理本地服务前，请单独启动 OpenTool Daemon，再运行 `opentool version --json` 检查兼容性。
+
 ## 构建
 
 编译前先解析依赖。已有的工作目录在 `pubspec.yaml` 更新后也需要执行此命令：

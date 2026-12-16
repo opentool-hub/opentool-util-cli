@@ -6,6 +6,9 @@ repository: https://github.com/opentool-hub/opentool-util-cli
 environment:
   sdk: ">=3.13.0 <4.0.0"
 
+executables:
+  opentool: opentool
+
 dependencies:
   archive: ^4.7.1
   args: ^2.7.0
@@ -14,7 +17,7 @@ dependencies:
   json_annotation: ^4.12.0
   logging: ^1.3.0
   unique_id_dart: ^1.0.0
-  opentool_daemon: ^0.5.3
+  opentool_daemon: ^0.5.4
   opentool_dart: ^3.0.1
   path: ^1.9.1
   yaml: ^3.1.4
